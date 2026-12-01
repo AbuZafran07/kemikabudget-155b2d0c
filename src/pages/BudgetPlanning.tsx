@@ -75,6 +75,7 @@ const BudgetPlanning = () => {
 
   const {
     budgets,
+    commitments,
     divisions,
     categories,
     periods,
@@ -154,17 +155,74 @@ const BudgetPlanning = () => {
   // Calculate stats from filtered data
   const totalBudgets = filteredBudgets.length;
   const filteredTotalAllocated = filteredBudgets.reduce((sum, b) => sum + b.allocated_amount, 0);
-  const draftCount = 0; // These would be tracked if we add status column
-  const approvedCount = totalBudgets; // Currently all budgets are "approved" when created
+  const lineInfo = (b: DivisionBudget) => {
+    const c = commitments?.get(b.id);
+    const pending = c?.pending ?? 0;
+    return {
+      pending,
+      pendingRequest: c?.pendingRequest ?? 0,
+      pendingCa: c?.pendingCa ?? 0,
+      approvedUnpaid: c?.approvedUnpaid ?? 0,
+      held: c?.held ?? 0,
+      /** Sisa setelah dikurangi Terpakai dan dana yang sedang diajukan */
+      available: b.allocated_amount - b.used_amount - pending,
+    };
+  };
+  const filteredTotalUsed = filteredBudgets.reduce((sum, b) => sum + b.used_amount, 0);
+  const filteredTotalPending = filteredBudgets.reduce((sum, b) => sum + lineInfo(b).pending, 0);
+  const filteredTotalApprovedUnpaid = filteredBudgets.reduce((sum, b) => sum + lineInfo(b).approvedUnpaid, 0);
+  const filteredTotalAvailable = filteredTotalAllocated - filteredTotalUsed - filteredTotalPending;
+  const idr = (n: number) => formatCurrency(n);
+
+  const renderUsedCell = (b: DivisionBudget) => {
+    const info = lineInfo(b);
+    return (
+      <>
+        {formatCurrency(b.used_amount)}
+        {info.approvedUnpaid > 0 && (
+          <div className="text-xs text-muted-foreground">
+            {language === 'id' ? `termasuk ${idr(info.approvedUnpaid)} belum dibayar` : `incl. ${idr(info.approvedUnpaid)} unpaid`}
+          </div>
+        )}
+      </>
+    );
+  };
+  const renderPendingCell = (b: DivisionBudget) => {
+    const info = lineInfo(b);
+    if (info.pending <= 0) return <span className="text-muted-foreground">-</span>;
+    return (
+      <span title={language === 'id'
+        ? `Pengajuan Dana menunggu persetujuan: ${idr(info.pendingRequest)}\nCash Advance belum direalisasi: ${idr(info.pendingCa)}`
+        : `Fund requests awaiting approval: ${idr(info.pendingRequest)}\nCash advances not yet settled: ${idr(info.pendingCa)}`}>
+        <span className="text-warning font-medium">{formatCurrency(info.pending)}</span>
+      </span>
+    );
+  };
+  const renderAvailableCell = (b: DivisionBudget) => {
+    const info = lineInfo(b);
+    return (
+      <>
+        <span className={info.available < 0 ? 'text-destructive' : info.available > 0 ? 'text-success' : ''}>
+          {formatCurrency(info.available)}
+        </span>
+        {info.held > 0 && (
+          <div className="text-xs text-muted-foreground">
+            {language === 'id' ? `${idr(info.held)} ditahan Rem Budget` : `${idr(info.held)} held by release control`}
+          </div>
+        )}
+      </>
+    );
+  };
 
   const handleExport = () => {
-    const headers = ['Periode', 'Tahun', 'Kode Divisi', 'Divisi', 'Kode Kategori', 'Kategori', 'Alokasi (IDR)', 'Terpakai (IDR)', 'Sisa (IDR)', 'Utilisasi (%)'];
+    const headers = ['Periode', 'Tahun', 'Kode Divisi', 'Divisi', 'Kode Kategori', 'Kategori', 'Alokasi (IDR)', 'Terpakai (IDR)', 'Disetujui Belum Dibayar (IDR)', 'Dalam Pengajuan (IDR)', 'Sisa Tersedia (IDR)', 'Ditahan Rem Budget (IDR)', 'Utilisasi (%)'];
     const rows = filteredBudgets.map((b) => {
-      const remaining = b.allocated_amount - b.used_amount;
+      const info = lineInfo(b);
       const util = b.allocated_amount > 0 ? ((b.used_amount / b.allocated_amount) * 100).toFixed(1) : '0';
       return [
         b.budget_periods?.name, b.budget_periods?.year, b.divisions?.code, b.divisions?.name,
-        b.cost_categories?.code, b.cost_categories?.name, b.allocated_amount, b.used_amount, remaining, util,
+        b.cost_categories?.code, b.cost_categories?.name, b.allocated_amount, b.used_amount,
+        info.approvedUnpaid, info.pending, info.available, info.held, util,
       ].map(csvCell).join(',');
     });
     const csv = [headers.map(csvCell).join(','), ...rows].join('\n');
@@ -380,14 +438,28 @@ const BudgetPlanning = () => {
         </Card>
         <Card>
           <CardContent className="pt-4">
-            <p className="text-sm text-muted-foreground">Draft</p>
-            <p className="text-2xl font-bold text-foreground mt-1">{draftCount}</p>
+            <p className="text-sm text-muted-foreground">
+              {language === 'id' ? 'Dalam Pengajuan' : 'Pending Requests'}
+            </p>
+            <p className="text-2xl font-bold text-warning mt-1">{formatCurrency(filteredTotalPending)}</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {language === 'id'
+                ? `Terpakai ${idr(filteredTotalUsed)}${filteredTotalApprovedUnpaid > 0 ? ` (${idr(filteredTotalApprovedUnpaid)} belum dibayar)` : ''}`
+                : `Used ${idr(filteredTotalUsed)}${filteredTotalApprovedUnpaid > 0 ? ` (${idr(filteredTotalApprovedUnpaid)} unpaid)` : ''}`}
+            </p>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="pt-4">
-            <p className="text-sm text-muted-foreground">Approved</p>
-            <p className="text-2xl font-bold text-foreground mt-1">{approvedCount}</p>
+            <p className="text-sm text-muted-foreground">
+              {language === 'id' ? 'Sisa Tersedia' : 'Available'}
+            </p>
+            <p className={`text-2xl font-bold mt-1 ${filteredTotalAvailable < 0 ? 'text-destructive' : 'text-success'}`}>
+              {formatCurrency(filteredTotalAvailable)}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {language === 'id' ? 'Alokasi − Terpakai − Dalam Pengajuan' : 'Allocated − Used − Pending'}
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -413,7 +485,8 @@ const BudgetPlanning = () => {
                   <TableHead>{language === 'id' ? 'Kategori' : 'Category'}</TableHead>
                   <TableHead className="text-right">{language === 'id' ? 'Alokasi' : 'Allocated'}</TableHead>
                   <TableHead className="text-right">{language === 'id' ? 'Terpakai' : 'Used'}</TableHead>
-                  <TableHead className="text-right">{language === 'id' ? 'Sisa' : 'Remaining'}</TableHead>
+                  <TableHead className="text-right">{language === 'id' ? 'Dalam Pengajuan' : 'Pending'}</TableHead>
+                  <TableHead className="text-right">{language === 'id' ? 'Sisa Tersedia' : 'Available'}</TableHead>
                   <TableHead className="text-center">Status</TableHead>
                   <TableHead className="text-right">{language === 'id' ? 'Aksi' : 'Action'}</TableHead>
                 </TableRow>
@@ -421,13 +494,12 @@ const BudgetPlanning = () => {
               <TableBody>
                 {paginatedBudgets.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                       {language === 'id' ? 'Belum ada data budget' : 'No budget data yet'}
                     </TableCell>
                   </TableRow>
                 ) : (
                   paginatedBudgets.map((budget) => {
-                    const remaining = budget.allocated_amount - budget.used_amount;
                     return (
                       <TableRow key={budget.id}>
                         <TableCell>
@@ -443,10 +515,13 @@ const BudgetPlanning = () => {
                           {formatCurrency(budget.allocated_amount)}
                         </TableCell>
                         <TableCell className="text-right text-muted-foreground">
-                          {formatCurrency(budget.used_amount)}
+                          {renderUsedCell(budget)}
                         </TableCell>
-                        <TableCell className={`text-right font-medium ${remaining < 0 ? 'text-destructive' : remaining > 0 ? 'text-success' : ''}`}>
-                          {formatCurrency(remaining)}
+                        <TableCell className="text-right">
+                          {renderPendingCell(budget)}
+                        </TableCell>
+                        <TableCell className="text-right font-medium">
+                          {renderAvailableCell(budget)}
                         </TableCell>
                         <TableCell className="text-center">
                           <Badge variant="secondary" className="text-xs">
@@ -510,6 +585,10 @@ const BudgetPlanning = () => {
                       <p className="text-lg font-bold">{formatCurrency(data.total)}</p>
                       <p className="text-xs text-muted-foreground">
                         {language === 'id' ? 'Terpakai' : 'Used'} {formatCurrency(data.used)}
+                        {' · '}
+                        {language === 'id' ? 'Dalam Pengajuan' : 'Pending'} {formatCurrency(data.budgets.reduce((s, b) => s + lineInfo(b).pending, 0))}
+                        {' · '}
+                        {language === 'id' ? 'Sisa Tersedia' : 'Available'} {formatCurrency(data.budgets.reduce((s, b) => s + lineInfo(b).available, 0))}
                       </p>
                     </div>
                   </div>
@@ -520,21 +599,20 @@ const BudgetPlanning = () => {
                       <TableHead>{language === 'id' ? 'Kategori' : 'Category'}</TableHead>
                       <TableHead className="text-right">{language === 'id' ? 'Alokasi' : 'Allocated'}</TableHead>
                       <TableHead className="text-right">{language === 'id' ? 'Terpakai' : 'Used'}</TableHead>
-                      <TableHead className="text-right">{language === 'id' ? 'Sisa' : 'Remaining'}</TableHead>
+                      <TableHead className="text-right">{language === 'id' ? 'Dalam Pengajuan' : 'Pending'}</TableHead>
+                      <TableHead className="text-right">{language === 'id' ? 'Sisa Tersedia' : 'Available'}</TableHead>
                       <TableHead className="text-right">{language === 'id' ? 'Aksi' : 'Action'}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {data.budgets.map((budget) => {
-                      const remaining = budget.allocated_amount - budget.used_amount;
                       return (
                         <TableRow key={budget.id}>
                           <TableCell>{budget.cost_categories?.name}</TableCell>
                           <TableCell className="text-right">{formatCurrency(budget.allocated_amount)}</TableCell>
-                          <TableCell className="text-right">{formatCurrency(budget.used_amount)}</TableCell>
-                          <TableCell className={`text-right ${remaining < 0 ? 'text-destructive' : 'text-success'}`}>
-                            {formatCurrency(remaining)}
-                          </TableCell>
+                          <TableCell className="text-right">{renderUsedCell(budget)}</TableCell>
+                          <TableCell className="text-right">{renderPendingCell(budget)}</TableCell>
+                          <TableCell className="text-right">{renderAvailableCell(budget)}</TableCell>
                           <TableCell className="text-right">
                             {isSuperAdmin ? (
                             <div className="flex items-center justify-end gap-1">

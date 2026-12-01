@@ -2872,6 +2872,17 @@ export type Database = {
           signed_outdated: boolean
         }[]
       }
+      get_budget_line_commitments: {
+        Args: { p_period_id?: string | null }
+        Returns: {
+          approved_unpaid_amount: number
+          budget_id: string
+          held_amount: number
+          pending_amount: number
+          pending_ca_amount: number
+          pending_request_amount: number
+        }[]
+      }
       get_budget_brake_overview: {
         Args: { p_period_id: string }
         Returns: {

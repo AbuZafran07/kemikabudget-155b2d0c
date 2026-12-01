@@ -3,6 +3,17 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 
+export interface BudgetLineCommitment {
+  /** Pengajuan Dana (diajukan/ditinjau) + CA belum direalisasi */
+  pending: number;
+  pendingRequest: number;
+  pendingCa: number;
+  /** Pengajuan Dana disetujui tapi belum dibayar (sudah termasuk di Terpakai) */
+  approvedUnpaid: number;
+  /** Plafon yang masih ditahan Rem Budget */
+  held: number;
+}
+
 export interface DivisionBudget {
   id: string;
   division_id: string;
@@ -70,6 +81,25 @@ export function useBudgetPlanning() {
 
       if (error) throw error;
       return data as unknown as DivisionBudget[];
+    },
+    refetchInterval: 30_000,
+  });
+
+  // Dana per pos yang sedang diajukan / disetujui belum dibayar / ditahan Rem Budget
+  const { data: commitments } = useQuery({
+    queryKey: ['budget_line_commitments', role, profile?.division_id],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('get_budget_line_commitments', { p_period_id: null });
+      if (error) throw error;
+      const map = new Map<string, BudgetLineCommitment>();
+      (data ?? []).forEach((r) => map.set(r.budget_id, {
+        pending: Number(r.pending_amount) || 0,
+        pendingRequest: Number(r.pending_request_amount) || 0,
+        pendingCa: Number(r.pending_ca_amount) || 0,
+        approvedUnpaid: Number(r.approved_unpaid_amount) || 0,
+        held: Number(r.held_amount) || 0,
+      }));
+      return map;
     },
     refetchInterval: 30_000,
   });
@@ -229,6 +259,7 @@ export function useBudgetPlanning() {
   return {
     periods,
     budgets,
+    commitments,
     divisions,
     categories,
     activePeriod,
