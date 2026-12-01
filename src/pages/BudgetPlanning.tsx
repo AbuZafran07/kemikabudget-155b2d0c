@@ -57,6 +57,7 @@ import { TablePagination } from "@/components/common/TablePagination";
 import { useAuth } from "@/contexts/AuthContext";
 import { csvCell, downloadCSV } from "@/lib/exportUtils";
 import { generateBudgetPlanningPDF } from "@/lib/generateBudgetPlanningPDF";
+import { getBudgetCategoryOptions } from "@/lib/budget-category-options";
 import { format } from "date-fns";
 import { FileText } from "lucide-react";
 
@@ -107,6 +108,23 @@ const BudgetPlanning = () => {
   const [formCategoryId, setFormCategoryId] = useState("");
   const [formAmount, setFormAmount] = useState("");
   const [formStatus, setFormStatus] = useState("draft");
+  const [showAllCategories, setShowAllCategories] = useState(false);
+
+  // Kategori yang ditawarkan di form: riwayat divisi terpilih, tanpa yang sudah dianggarkan di periode ini
+  const categoryOptions = useMemo(
+    () => getBudgetCategoryOptions(categories ?? [], budgets ?? [], formDivisionId || undefined,
+      formPeriodId || activePeriod?.id, showAllCategories),
+    [categories, budgets, formDivisionId, formPeriodId, activePeriod?.id, showAllCategories],
+  );
+  const handleFormDivisionChange = (value: string) => {
+    setFormDivisionId(value);
+    setFormCategoryId("");
+    setShowAllCategories(false);
+  };
+  const handleFormPeriodChange = (value: string) => {
+    setFormPeriodId(value);
+    setFormCategoryId("");
+  };
 
   // Get unique years from periods
   const years = [...new Set(periods?.map(p => p.year) || [])].sort((a, b) => b - a);
@@ -236,6 +254,7 @@ const BudgetPlanning = () => {
     setFormCategoryId("");
     setFormAmount("");
     setFormStatus("draft");
+    setShowAllCategories(false);
   };
 
   const openCreateDialog = () => {
@@ -590,7 +609,7 @@ const BudgetPlanning = () => {
               <Label>{language === 'id' ? 'Tahun' : 'Year'}</Label>
               <Select 
                 value={formPeriodId || activePeriod?.id || ""} 
-                onValueChange={setFormPeriodId}
+                onValueChange={handleFormPeriodChange}
               >
                 <SelectTrigger className="border-primary">
                   <SelectValue placeholder={language === 'id' ? 'Pilih tahun' : 'Select year'} />
@@ -607,7 +626,7 @@ const BudgetPlanning = () => {
 
             <div className="space-y-2">
               <Label>{language === 'id' ? 'Divisi' : 'Division'}</Label>
-              <Select value={formDivisionId} onValueChange={setFormDivisionId}>
+              <Select value={formDivisionId} onValueChange={handleFormDivisionChange}>
                 <SelectTrigger>
                   <SelectValue placeholder={language === 'id' ? 'Pilih divisi' : 'Select division'} />
                 </SelectTrigger>
@@ -623,18 +642,66 @@ const BudgetPlanning = () => {
 
             <div className="space-y-2">
               <Label>{language === 'id' ? 'Kategori' : 'Category'}</Label>
-              <Select value={formCategoryId} onValueChange={setFormCategoryId}>
+              <Select value={formCategoryId} onValueChange={setFormCategoryId} disabled={!formDivisionId}>
                 <SelectTrigger>
-                  <SelectValue placeholder={language === 'id' ? 'Pilih kategori' : 'Select category'} />
+                  <SelectValue placeholder={
+                    !formDivisionId
+                      ? (language === 'id' ? 'Pilih divisi dulu' : 'Select division first')
+                      : (language === 'id' ? 'Pilih kategori' : 'Select category')
+                  } />
                 </SelectTrigger>
                 <SelectContent>
-                  {categories?.map((cat) => (
+                  {categoryOptions.options.map((cat) => (
                     <SelectItem key={cat.id} value={cat.id}>
                       {cat.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {formDivisionId && (
+                <div className="space-y-1 text-xs text-muted-foreground">
+                  {categoryOptions.filtered ? (
+                    <p>
+                      {language === 'id'
+                        ? 'Menampilkan kategori yang pernah dipakai divisi ini.'
+                        : 'Showing categories this division has used before.'}
+                      {categoryOptions.hiddenCount > 0 && (
+                        <>
+                          {' '}
+                          <button type="button" className="text-primary underline underline-offset-2"
+                            onClick={() => setShowAllCategories(true)}>
+                            {language === 'id'
+                              ? `Tampilkan semua kategori (+${categoryOptions.hiddenCount})`
+                              : `Show all categories (+${categoryOptions.hiddenCount})`}
+                          </button>
+                        </>
+                      )}
+                    </p>
+                  ) : showAllCategories ? (
+                    <p>
+                      {language === 'id' ? 'Menampilkan semua kategori.' : 'Showing all categories.'}{' '}
+                      <button type="button" className="text-primary underline underline-offset-2"
+                        onClick={() => { setShowAllCategories(false); setFormCategoryId(""); }}>
+                        {language === 'id' ? 'Hanya kategori divisi ini' : 'Only this division\'s categories'}
+                      </button>
+                    </p>
+                  ) : null}
+                  {categoryOptions.alreadyBudgeted > 0 && (
+                    <p>
+                      {language === 'id'
+                        ? `${categoryOptions.alreadyBudgeted} kategori sudah punya budget di tahun ini (ubah lewat tombol edit di tabel).`
+                        : `${categoryOptions.alreadyBudgeted} categories already have a budget this year (edit them from the table).`}
+                    </p>
+                  )}
+                  {categoryOptions.options.length === 0 && (
+                    <p className="text-amber-600">
+                      {language === 'id'
+                        ? 'Semua kategori untuk divisi ini sudah punya budget di tahun ini.'
+                        : 'All categories for this division already have a budget this year.'}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">
