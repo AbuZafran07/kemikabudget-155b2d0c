@@ -71,6 +71,13 @@
       "when": 1795936988793,
       "tag": "0009_budget_line_commitments_view",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796023388793,
+      "tag": "0010_transfer_restricted_categories",
+      "breakpoints": true
     }
   ]
 }

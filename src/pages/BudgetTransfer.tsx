@@ -84,6 +84,8 @@ const BudgetTransfer = () => {
   const [toDivisionId, setToDivisionId] = useState("");
 
   const isSuperAdmin = role === 'super_admin';
+  // Sesuai aturan database: hanya Super Admin dan Admin (divisinya sendiri) yang dapat membuat transfer
+  const canCreateTransfer = role === 'super_admin' || role === 'admin';
 
   const filteredTransfers = transfers.filter((t) => {
     const matchesSearch =
@@ -216,10 +218,18 @@ const BudgetTransfer = () => {
             {t('budgetTransfer.description')}
           </p>
         </div>
-        <Button className="gap-2" onClick={openCreate}>
-          <Plus className="h-4 w-4" />
-          {language === 'id' ? 'Buat Transfer' : 'Create Transfer'}
-        </Button>
+        {canCreateTransfer ? (
+          <Button className="gap-2" onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            {language === 'id' ? 'Buat Transfer' : 'Create Transfer'}
+          </Button>
+        ) : (
+          <p className="text-sm text-muted-foreground max-w-xs sm:text-right">
+            {language === 'id'
+              ? 'Transfer Anggaran diajukan melalui Super Admin.'
+              : 'Budget transfers are submitted through a Super Admin.'}
+          </p>
+        )}
       </div>
 
       {/* Filters */}

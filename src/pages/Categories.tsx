@@ -55,6 +55,7 @@ interface Category {
   is_active: boolean;
   is_public: boolean;
   requires_nominative?: boolean;
+  transfer_super_admin_only?: boolean;
   created_at: string;
 }
 
@@ -79,6 +80,7 @@ const Categories = () => {
     is_active: true,
     is_public: true,
     requires_nominative: false,
+    transfer_super_admin_only: false,
   });
 
   const { data: categories = [], isLoading } = useQuery({
@@ -150,7 +152,7 @@ const Categories = () => {
   });
 
   const resetForm = () => {
-    setFormData({ code: '', name: '', description: '', is_active: true, is_public: true, requires_nominative: false });
+    setFormData({ code: '', name: '', description: '', is_active: true, is_public: true, requires_nominative: false, transfer_super_admin_only: false });
     setEditingCategory(null);
   };
 
@@ -163,6 +165,7 @@ const Categories = () => {
       is_active: category.is_active,
       is_public: category.is_public,
       requires_nominative: !!category.requires_nominative,
+      transfer_super_admin_only: !!category.transfer_super_admin_only,
     });
     setIsDialogOpen(true);
   };
@@ -272,6 +275,9 @@ const Categories = () => {
                     {category.name}
                     {category.requires_nominative && (
                       <Badge variant="outline" className="ml-2 text-xs">Nominatif</Badge>
+                    )}
+                    {category.transfer_super_admin_only && (
+                      <Badge variant="outline" className="ml-2 text-xs">Transfer: Super Admin</Badge>
                     )}
                   </TableCell>
                   <TableCell className="text-muted-foreground max-w-xs whitespace-normal break-words">
@@ -386,6 +392,18 @@ const Categories = () => {
               <Switch
                 checked={formData.requires_nominative}
                 onCheckedChange={(checked) => setFormData({ ...formData, requires_nominative: checked })}
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <Label>Transfer Anggaran khusus Super Admin</Label>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Pos dengan kategori ini hanya bisa ditransfer (keluar maupun masuk) oleh Super Admin. Hanya Super Admin yang dapat mengubah pengaturan ini.
+                </p>
+              </div>
+              <Switch
+                checked={formData.transfer_super_admin_only}
+                onCheckedChange={(checked) => setFormData({ ...formData, transfer_super_admin_only: checked })}
               />
             </div>
           </div>

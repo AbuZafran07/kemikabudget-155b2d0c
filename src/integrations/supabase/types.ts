@@ -1051,6 +1051,7 @@ export type Database = {
           is_public: boolean
           name: string
           requires_nominative: boolean
+          transfer_super_admin_only: boolean
           updated_at: string
         }
         Insert: {
@@ -1062,6 +1063,7 @@ export type Database = {
           is_public?: boolean
           name: string
           requires_nominative?: boolean
+          transfer_super_admin_only?: boolean
           updated_at?: string
         }
         Update: {
@@ -1073,6 +1075,7 @@ export type Database = {
           is_public?: boolean
           name?: string
           requires_nominative?: boolean
+          transfer_super_admin_only?: boolean
           updated_at?: string
         }
         Relationships: []
