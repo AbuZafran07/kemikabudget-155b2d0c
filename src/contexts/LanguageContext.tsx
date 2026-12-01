@@ -530,6 +530,9 @@ const translations: Translations = {
   'categories.updateSuccess': { id: 'Kategori berhasil diperbarui', en: 'Category updated successfully' },
   'categories.deleteSuccess': { id: 'Kategori berhasil dihapus', en: 'Category deleted successfully' },
   'categories.deleteError': { id: 'Tidak dapat menghapus kategori yang memiliki data terkait', en: 'Cannot delete category with related data' },
+  'categories.public': { id: 'Publik', en: 'Public' },
+  'categories.publicVisibility': { id: 'Visibilitas Publik', en: 'Public Visibility' },
+  'categories.publicVisibilityDesc': { id: 'Jika aktif, kategori ini dapat dilihat oleh semua user', en: 'When enabled, this category is visible to all users' },
   
   // Funding Sources
   'fundingSources.title': { id: 'Sumber Dana', en: 'Funding Sources' },
@@ -647,6 +650,8 @@ const translations: Translations = {
   'common.name': { id: 'Nama', en: 'Name' },
   'common.code': { id: 'Kode', en: 'Code' },
   'common.active': { id: 'Aktif', en: 'Active' },
+  'common.yes': { id: 'Ya', en: 'Yes' },
+  'common.no': { id: 'Tidak', en: 'No' },
   'common.inactive': { id: 'Nonaktif', en: 'Inactive' },
   'common.status': { id: 'Status', en: 'Status' },
   'common.date': { id: 'Tanggal', en: 'Date' },
