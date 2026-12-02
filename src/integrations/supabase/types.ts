@@ -2944,6 +2944,25 @@ export type Database = {
           total_amount: number
         }[]
       }
+      get_year_end_checklist: {
+        Args: { p_period_id: string }
+        Returns: Json
+      }
+      copy_budget_plan: {
+        Args: {
+          p_adjust_pct?: number
+          p_basis?: string
+          p_division_id?: string | null
+          p_from_period: string
+          p_overwrite?: boolean
+          p_to_period: string
+        }
+        Returns: Json
+      }
+      switch_active_period: {
+        Args: { p_close_old?: boolean; p_new_period: string }
+        Returns: Json
+      }
       get_budget_line_commitments: {
         Args: { p_period_id?: string | null }
         Returns: {

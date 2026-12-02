@@ -99,6 +99,13 @@
       "when": 1796282588793,
       "tag": "0013_admin_control_center",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796368988793,
+      "tag": "0014_year_end_closing",
+      "breakpoints": true
     }
   ]
 }

@@ -19,6 +19,7 @@ import BudgetTransfer from "./pages/BudgetTransfer";
 import BudgetBrake from "./pages/BudgetBrake";
 import MySubmissions from "./pages/MySubmissions";
 import ControlCenter from "./pages/ControlCenter";
+import YearEnd from "./pages/YearEnd";
 import Divisions from "./pages/Divisions";
 import Categories from "./pages/Categories";
 import FundingSources from "./pages/FundingSources";
@@ -65,6 +66,11 @@ const App = () => (
               >
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/my-submissions" element={<MySubmissions />} />
+                <Route path="/year-end" element={
+                  <ProtectedRoute requiredRole="finance">
+                    <YearEnd />
+                  </ProtectedRoute>
+                } />
                 <Route path="/control-center" element={
                   <ProtectedRoute requiredRole="finance">
                     <ControlCenter />
