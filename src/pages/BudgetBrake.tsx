@@ -103,7 +103,7 @@ const BudgetBrake = () => {
     <div className="p-6 space-y-6 animate-fade-in">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2"><Gauge className="h-6 w-6" /> Rem Budget</h1>
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2"><Gauge className="h-6 w-6" /> Kontrol Pelepasan Anggaran</h1>
           <p className="text-muted-foreground mt-1">
             Budget awal tiap pos dibuka lebih dulu; sisanya ditahan dan dibuka sesuai pencapaian penjualan atau oleh Super Admin.
           </p>
@@ -286,7 +286,7 @@ const BudgetBrake = () => {
       <Dialog open={!!planLine} onOpenChange={(o) => !o && setPlanLine(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Atur Rem Budget</DialogTitle>
+            <DialogTitle>Atur Kontrol Pelepasan Anggaran</DialogTitle>
             <DialogDescription>{planLine && `${planLine.division_code} · ${planLine.category_name} — plafon ${formatRp(planLine.allocated)}`}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -377,7 +377,7 @@ const BudgetBrake = () => {
       <Dialog open={bulkOpen} onOpenChange={setBulkOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Atur Rem Budget massal</DialogTitle>
+            <DialogTitle>Atur Kontrol Pelepasan Anggaran massal</DialogTitle>
             <DialogDescription>Budget awal = persentase dari plafon tiap pos{division !== "all" ? " pada divisi terpilih" : " di semua divisi"}.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -397,14 +397,14 @@ const BudgetBrake = () => {
             </div>
             <div className="flex items-center justify-between rounded-lg border p-3">
               <div>
-                <Label>Hanya pos yang masih "Tanpa rem"</Label>
+                <Label>Hanya pos yang masih "Tanpa kontrol"</Label>
                 <p className="text-xs text-muted-foreground">Pos yang sudah diatur tidak diubah.</p>
               </div>
               <Switch checked={bulkOnlyUnset} onCheckedChange={setBulkOnlyUnset} />
             </div>
             <p className="text-xs text-muted-foreground">
               Pos yang sudah terpakai/dipesan melebihi budget awal otomatis dinaikkan agar pengajuan berjalan tidak tersangkut.
-              Setelah itu tandai pos khusus (Warehouse, Purchasing, fee penjaja barang) sebagai "Tanpa rem" lewat tombol Atur.
+              Setelah itu tandai pos khusus (Warehouse, Purchasing, fee penjaja barang) sebagai "Tanpa kontrol" lewat tombol Atur.
             </p>
           </div>
           <DialogFooter>

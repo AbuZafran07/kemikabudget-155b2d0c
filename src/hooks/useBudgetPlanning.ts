@@ -10,7 +10,7 @@ export interface BudgetLineCommitment {
   pendingCa: number;
   /** Pengajuan Dana disetujui tapi belum dibayar (sudah termasuk di Terpakai) */
   approvedUnpaid: number;
-  /** Plafon yang masih ditahan Rem Budget */
+  /** Plafon yang masih ditahan Kontrol Pelepasan Anggaran */
   held: number;
 }
 
@@ -85,7 +85,7 @@ export function useBudgetPlanning() {
     refetchInterval: 30_000,
   });
 
-  // Dana per pos yang sedang diajukan / disetujui belum dibayar / ditahan Rem Budget
+  // Dana per pos yang sedang diajukan / disetujui belum dibayar / ditahan Kontrol Pelepasan Anggaran
   const { data: commitments } = useQuery({
     queryKey: ['budget_line_commitments', role, profile?.division_id],
     queryFn: async () => {

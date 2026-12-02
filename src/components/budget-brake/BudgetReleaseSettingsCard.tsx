@@ -9,7 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useBudgetReleaseSettings, useUpdateBudgetReleaseSettings } from "@/hooks/useBudgetBrake";
 import { DEFAULT_TIERS, describeTiers, validateTiers, type ReleaseTier } from "@/lib/budget-brake";
 
-/** Pengaturan tingkat pembukaan Rem Budget. Hanya Super Admin yang dapat mengubah. */
+/** Pengaturan tingkat pembukaan Kontrol Pelepasan Anggaran. Hanya Super Admin yang dapat mengubah. */
 export const BudgetReleaseSettingsCard = () => {
   const { hasRoleExact } = useAuth();
   const canEdit = hasRoleExact("super_admin");
@@ -38,7 +38,7 @@ export const BudgetReleaseSettingsCard = () => {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Gauge className="h-5 w-5" />
-          Rem Budget — Tingkat Pembukaan Dana
+          Kontrol Pelepasan Anggaran — Tingkat Pembukaan Dana
         </CardTitle>
         <CardDescription>
           Dana pos yang ditahan dibuka otomatis sesuai pencapaian penjualan total perusahaan (realisasi invoice vs target,

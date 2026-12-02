@@ -207,7 +207,7 @@ const BudgetPlanning = () => {
         </span>
         {info.held > 0 && (
           <div className="text-xs text-muted-foreground">
-            {language === 'id' ? `${idr(info.held)} ditahan Rem Budget` : `${idr(info.held)} held by release control`}
+            {language === 'id' ? `${idr(info.held)} ditahan Kontrol Pelepasan Anggaran` : `${idr(info.held)} held by release control`}
           </div>
         )}
       </>
@@ -215,7 +215,7 @@ const BudgetPlanning = () => {
   };
 
   const handleExport = () => {
-    const headers = ['Periode', 'Tahun', 'Kode Divisi', 'Divisi', 'Kode Kategori', 'Kategori', 'Alokasi (IDR)', 'Terpakai (IDR)', 'Disetujui Belum Dibayar (IDR)', 'Dalam Pengajuan (IDR)', 'Sisa Tersedia (IDR)', 'Ditahan Rem Budget (IDR)', 'Utilisasi (%)'];
+    const headers = ['Periode', 'Tahun', 'Kode Divisi', 'Divisi', 'Kode Kategori', 'Kategori', 'Alokasi (IDR)', 'Terpakai (IDR)', 'Disetujui Belum Dibayar (IDR)', 'Dalam Pengajuan (IDR)', 'Sisa Tersedia (IDR)', 'Ditahan Kontrol Pelepasan Anggaran (IDR)', 'Utilisasi (%)'];
     const rows = filteredBudgets.map((b) => {
       const info = lineInfo(b);
       const util = b.allocated_amount > 0 ? ((b.used_amount / b.allocated_amount) * 100).toFixed(1) : '0';
@@ -373,9 +373,8 @@ const BudgetPlanning = () => {
         )}
       </div>
 
-      {/* Filters */}
-      {isSuperAdminOrFinance && (
-        <div className="flex flex-wrap gap-4">
+      {/* Filters — filter tahun untuk semua user (lihat tahun lalu / tahun depan), filter divisi hanya Super Admin & Finance */}
+      <div className="flex flex-wrap gap-4">
           <div className="flex items-center gap-2">
             <Calendar className="h-4 w-4 text-muted-foreground" />
             <Select 
@@ -397,6 +396,7 @@ const BudgetPlanning = () => {
               </SelectContent>
             </Select>
           </div>
+          {isSuperAdminOrFinance && (
           <div className="flex items-center gap-2">
             <Filter className="h-4 w-4 text-muted-foreground" />
             <Select value={divisionFilter} onValueChange={setDivisionFilter}>
@@ -413,8 +413,8 @@ const BudgetPlanning = () => {
               </SelectContent>
             </Select>
           </div>
+          )}
         </div>
-      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
