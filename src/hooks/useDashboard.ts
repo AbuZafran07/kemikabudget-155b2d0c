@@ -130,7 +130,9 @@ export function useDashboard() {
       // Get budget totals
       let budgetQuery = supabase
         .from('division_budgets')
-        .select('allocated_amount, used_amount');
+        .select('allocated_amount, used_amount, budget_periods!inner(is_active)')
+        // hanya periode aktif — periode tahun depan / tahun lalu tidak ikut dijumlahkan
+        .eq('budget_periods.is_active', true);
 
       if (!isSuperAdminOrFinance && profile?.division_id) {
         budgetQuery = budgetQuery.eq('division_id', profile.division_id);
@@ -482,7 +484,9 @@ export function useDashboard() {
       // Get budget allocation
       let budgetQuery = supabase
         .from('division_budgets')
-        .select('allocated_amount');
+        .select('allocated_amount, budget_periods!inner(is_active)')
+        // hanya periode aktif — periode tahun depan / tahun lalu tidak ikut dijumlahkan
+        .eq('budget_periods.is_active', true);
 
       if (!isSuperAdminOrFinance && profile?.division_id) {
         budgetQuery = budgetQuery.eq('division_id', profile.division_id);

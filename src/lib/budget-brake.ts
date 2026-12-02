@@ -1,4 +1,4 @@
-// Helper "Rem Budget" — logika tampilan; aturan sebenarnya ada di database (0007_budget_release_brake).
+// Helper "Kontrol Pelepasan Anggaran" — logika tampilan; aturan sebenarnya ada di database (0007_budget_release_brake).
 
 export type ReleaseMode = "none" | "sales" | "manual";
 
@@ -14,7 +14,7 @@ export const DEFAULT_TIERS: ReleaseTier[] = [
 ];
 
 export const RELEASE_MODE_LABEL: Record<ReleaseMode, string> = {
-  none: "Tanpa rem",
+  none: "Tanpa kontrol",
   sales: "Ikut pencapaian penjualan",
   manual: "Manual (Super Admin)",
 };

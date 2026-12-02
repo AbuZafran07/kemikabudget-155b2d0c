@@ -688,7 +688,7 @@ export function RequestForm({ requestId, initialData, onSuccess, onCancel, isShe
                   " — nominal melebihi dana tersedia, pengajuan akan ditolak sistem. Ajukan Transfer Anggaran terlebih dahulu."}
                 {budgetAvailability.held > 0 && (
                   <span className="block">
-                    Rem Budget: Rp {new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(budgetAvailability.held)} dari plafon pos ini masih ditahan
+                    Kontrol Pelepasan Anggaran: Rp {new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(budgetAvailability.held)} dari plafon pos ini masih ditahan
                     {" "}(dibuka sesuai pencapaian penjualan atau oleh Super Admin).
                   </span>
                 )}

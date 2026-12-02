@@ -60,12 +60,12 @@ export const useUpdateBudgetReleaseSettings = () => {
         .eq("id", true)
         .select("id");
       if (error) throw error;
-      if (!data || data.length === 0) throw new Error("Hanya Super Admin yang dapat mengubah pengaturan Rem Budget.");
+      if (!data || data.length === 0) throw new Error("Hanya Super Admin yang dapat mengubah pengaturan Kontrol Pelepasan Anggaran.");
       return true;
     },
     onSuccess: () => {
       invalidateAll(qc);
-      toast({ title: "Pengaturan Rem Budget disimpan" });
+      toast({ title: "Pengaturan Kontrol Pelepasan Anggaran disimpan" });
     },
     onError: (e: Error) => toast({ title: "Gagal menyimpan", description: e.message, variant: "destructive" }),
   });
@@ -271,7 +271,7 @@ export const useSetBudgetReleasePlan = () => {
     },
     onSuccess: (r) => {
       invalidateAll(qc);
-      toast({ title: "Rencana Rem Budget disimpan", description: (r.message as string) || undefined });
+      toast({ title: "Rencana Kontrol Pelepasan Anggaran disimpan", description: (r.message as string) || undefined });
     },
     onError: (e: Error) => toast({ title: "Gagal menyimpan rencana", description: e.message, variant: "destructive" }),
   });
