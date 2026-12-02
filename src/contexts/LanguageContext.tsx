@@ -27,6 +27,7 @@ const translations: Translations = {
   'nav.budgetTransfer': { id: 'Transfer Anggaran', en: 'Budget Transfer' },
   'nav.mySubmissions': { id: 'Pengajuan Saya', en: 'My Submissions' },
   'nav.controlCenter': { id: 'Pusat Kendali', en: 'Control Center' },
+  'nav.yearEnd': { id: 'Tutup Tahun', en: 'Year-End Closing' },
   'nav.budgetBrake': { id: 'Kontrol Pelepasan Anggaran', en: 'Budget Release Control' },
   'nav.masterData': { id: 'MASTER DATA', en: 'MASTER DATA' },
   'nav.divisions': { id: 'Divisi', en: 'Divisions' },

@@ -71,6 +71,11 @@ interface BudgetPeriod {
   updated_at: string;
 }
 
+const periodErrorMessage = (error: Error) =>
+  /uq_budget_periods_single_active|duplicate key/i.test(error.message) && /active/i.test(error.message)
+    ? 'Hanya boleh ada satu periode aktif. Nonaktifkan periode yang sedang aktif dulu, atau gunakan menu Tutup Tahun untuk pindah periode.'
+    : error.message;
+
 const BudgetPeriods = () => {
   const { toast } = useToast();
   const { t, language } = useLanguage();
@@ -87,7 +92,7 @@ const BudgetPeriods = () => {
     year: new Date().getFullYear(),
     start_date: '',
     end_date: '',
-    is_active: true,
+    is_active: false, // periode baru default TIDAK aktif — aktifkan lewat Tutup Tahun / tombol aktifkan
     is_closed: false,
   });
 
@@ -126,7 +131,7 @@ const BudgetPeriods = () => {
       toast({ title: t('common.success'), description: t('budgetPeriods.addSuccess') });
     },
     onError: (error: Error) => {
-      toast({ title: t('common.error'), description: error.message, variant: 'destructive' });
+      toast({ title: t('common.error'), description: periodErrorMessage(error), variant: 'destructive' });
     },
   });
 
@@ -142,7 +147,7 @@ const BudgetPeriods = () => {
       toast({ title: t('common.success'), description: t('budgetPeriods.updateSuccess') });
     },
     onError: (error: Error) => {
-      toast({ title: t('common.error'), description: error.message, variant: 'destructive' });
+      toast({ title: t('common.error'), description: periodErrorMessage(error), variant: 'destructive' });
     },
   });
 
@@ -160,7 +165,7 @@ const BudgetPeriods = () => {
       toast({ title: t('common.success'), description: t('budgetPeriods.deleteSuccess') });
     },
     onError: (error: Error) => {
-      toast({ title: t('common.error'), description: error.message, variant: 'destructive' });
+      toast({ title: t('common.error'), description: periodErrorMessage(error), variant: 'destructive' });
     },
   });
 
@@ -170,7 +175,7 @@ const BudgetPeriods = () => {
       year: new Date().getFullYear(),
       start_date: '',
       end_date: '',
-      is_active: true,
+      is_active: false,
       is_closed: false,
     });
     setEditingPeriod(null);
