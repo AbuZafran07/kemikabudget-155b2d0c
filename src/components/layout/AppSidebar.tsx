@@ -27,6 +27,7 @@ import {
   Heart,
   DatabaseBackup,
   Gauge,
+  ListChecks,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,6 +66,7 @@ const getMenuSections = (): MenuSection[] => [
   {
     titleKey: "nav.transactions",
     items: [
+      { titleKey: "nav.mySubmissions", icon: ListChecks, href: "/my-submissions" },
       { 
         titleKey: "nav.expenseRequest", 
         icon: FileText, 

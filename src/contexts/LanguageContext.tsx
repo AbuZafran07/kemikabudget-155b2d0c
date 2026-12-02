@@ -25,6 +25,7 @@ const translations: Translations = {
   'nav.planning': { id: 'PERENCANAAN', en: 'PLANNING' },
   'nav.budgetPlanning': { id: 'Rencana Anggaran', en: 'Budget Planning' },
   'nav.budgetTransfer': { id: 'Transfer Anggaran', en: 'Budget Transfer' },
+  'nav.mySubmissions': { id: 'Pengajuan Saya', en: 'My Submissions' },
   'nav.budgetBrake': { id: 'Kontrol Pelepasan Anggaran', en: 'Budget Release Control' },
   'nav.masterData': { id: 'MASTER DATA', en: 'MASTER DATA' },
   'nav.divisions': { id: 'Divisi', en: 'Divisions' },

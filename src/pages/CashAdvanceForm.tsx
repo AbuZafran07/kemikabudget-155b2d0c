@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { PolicyGuide } from "@/components/self-service/PolicyGuide";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Plus, Trash2, Save, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -71,6 +72,9 @@ const CashAdvanceForm = () => {
   const navigate = useNavigate();
   const { id } = useParams();
   const isEdit = !!id;
+  // ?from=<id>: duplikat / ajukan ulang dari CA lain (tanggal dikosongkan, diisi ulang oleh user)
+  const [searchParams] = useSearchParams();
+  const fromId = !isEdit ? searchParams.get("from") || "" : "";
 
   // Executive (BOD/CEO) and Super Admin can choose any division.
   const canChooseDivision = hasRoleExact("executive") || hasRoleExact("super_admin");
@@ -177,6 +181,30 @@ const CashAdvanceForm = () => {
       );
     }
   }, [isEdit, existingCa, existingItems]);
+
+  // Duplikat dari CA lain
+  const { data: sourceCa } = useCashAdvance(fromId);
+  const { data: sourceItems } = useCashAdvanceItems(fromId);
+  const [prefilledFrom, setPrefilledFrom] = useState("");
+  useEffect(() => {
+    if (!fromId || prefilledFrom === fromId || !sourceCa || !sourceItems) return;
+    if (sourceCa.requester_id !== user?.id) return; // hanya CA milik sendiri
+    setPurpose(sourceCa.purpose);
+    setNotes(sourceCa.notes || "");
+    if (sourceCa.division_id) setSelectedDivisionId(sourceCa.division_id);
+    setItems(
+      sourceItems.map((item, index) => ({
+        id: String(index + 1),
+        description: item.description,
+        category_id: item.category_id || "",
+        quantity: item.quantity,
+        unit_price: item.unit_price,
+        amount: item.amount,
+        notes: item.notes || "",
+      }))
+    );
+    setPrefilledFrom(fromId);
+  }, [fromId, prefilledFrom, sourceCa, sourceItems, user?.id]);
 
   // Guard: only draft can be edited
   useEffect(() => {
@@ -340,6 +368,7 @@ const CashAdvanceForm = () => {
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Main Form */}
         <div className="lg:col-span-2 space-y-6">
+          <PolicyGuide topic="cash_advance" />
           <Card>
             <CardHeader>
               <CardTitle>{t("cashAdvance.requestInfo")}</CardTitle>

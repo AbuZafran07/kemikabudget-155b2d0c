@@ -13,6 +13,7 @@ import {
   Trash2,
   Pencil,
   Unlock,
+  Copy,
 } from "lucide-react";
 import { CashAdvancePDFPreviewDialog } from "@/components/cashadvance/CashAdvancePDFPreviewDialog";
 import type { CashAdvancePDFData } from "@/lib/generateCashAdvancePDF";
@@ -342,6 +343,14 @@ const CashAdvanceDetail = () => {
               {t("action.printPdf")}
             </Button>
            )}
+          {ca.requester_id === user?.id && ca.status !== "draft" && (
+            <Button variant="outline" onClick={() => navigate(`/cash-advance/new?from=${ca.id}`)}>
+              <Copy className="h-4 w-4 mr-2" />
+              {ca.status === "rejected"
+                ? (language === "en" ? "Resubmit" : "Ajukan ulang")
+                : (language === "en" ? "Duplicate" : "Duplikat")}
+            </Button>
+          )}
           {role === "super_admin" && (
             <Button variant="destructive" onClick={() => setShowDeleteDialog(true)}>
               <Trash2 className="h-4 w-4 mr-2" />
@@ -350,6 +359,26 @@ const CashAdvanceDetail = () => {
           )}
         </div>
       </div>
+
+      {ca.status === "rejected" && (
+        <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+          <p className="font-medium text-destructive">
+            {language === "en" ? "This cash advance was rejected" : "Cash Advance ini ditolak"}
+          </p>
+          <p className="text-sm mt-1">
+            {ca.rejection_reason
+              ? `${language === "en" ? "Reason" : "Alasan"}: ${ca.rejection_reason}`
+              : (language === "en" ? "No reason was provided." : "Tidak ada alasan yang dicatat.")}
+          </p>
+          {ca.requester_id === user?.id && (
+            <p className="text-xs text-muted-foreground mt-2">
+              {language === "en"
+                ? 'Use "Resubmit" to copy this cash advance into a new draft, fix it, and submit again.'
+                : 'Gunakan tombol "Ajukan ulang" untuk menyalin CA ini menjadi draft baru, perbaiki, lalu ajukan kembali.'}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-4">

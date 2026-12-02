@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { PolicyGuide } from "@/components/self-service/PolicyGuide";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -591,6 +592,7 @@ export function RequestForm({ requestId, initialData, onSuccess, onCancel, isShe
       )}
 
       <form className="space-y-5">
+        <PolicyGuide topic="request" />
         {/* Budget Division */}
         <div className="space-y-2">
           <Label>Budget Division *</Label>

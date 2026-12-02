@@ -2395,6 +2395,51 @@ export type Database = {
         }
         Relationships: []
       }
+      user_notifications: {
+        Row: {
+          body: string | null
+          created_at: string
+          dedupe_key: string | null
+          emailed_at: string | null
+          id: string
+          kind: string
+          link: string | null
+          read_at: string | null
+          ref_id: string | null
+          ref_type: string | null
+          title: string
+          user_id: string
+        }
+        Insert: {
+          body?: string | null
+          created_at?: string
+          dedupe_key?: string | null
+          emailed_at?: string | null
+          id?: string
+          kind: string
+          link?: string | null
+          read_at?: string | null
+          ref_id?: string | null
+          ref_type?: string | null
+          title: string
+          user_id: string
+        }
+        Update: {
+          body?: string | null
+          created_at?: string
+          dedupe_key?: string | null
+          emailed_at?: string | null
+          id?: string
+          kind?: string
+          link?: string | null
+          read_at?: string | null
+          ref_id?: string | null
+          ref_type?: string | null
+          title?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -2874,6 +2919,16 @@ export type Database = {
           required_amount: number
           signed_outdated: boolean
         }[]
+      }
+      generate_my_ca_reminders: {
+        Args: never
+        Returns: {
+          id: string
+        }[]
+      }
+      mark_my_notifications_read: {
+        Args: { p_ids?: string[] | null }
+        Returns: number
       }
       get_budget_line_commitments: {
         Args: { p_period_id?: string | null }
