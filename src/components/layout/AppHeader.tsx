@@ -27,6 +27,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { EditProfileDialog } from "./EditProfileDialog";
+import { useUserNotifications } from "@/hooks/useUserNotifications";
 import { formatDistanceToNow } from "date-fns";
 import { id as localeId, enUS } from "date-fns/locale";
 import logoImage from "@/assets/logo-kemika.png";
@@ -168,11 +169,16 @@ const AppHeader = ({ isCollapsed, onToggle }: AppHeaderProps) => {
     };
   }, [user?.id, role, refetchPendingItems]);
 
+  // Notifikasi pribadi (semua user): status pengajuan & pengingat laporan CA
+  const { notifications: myNotifications, unreadCount: myUnread, markRead } = useUserNotifications();
+  const isApprover = role === "super_admin" || role === "admin";
+
   // Calculate unread count (items not yet seen)
-  const unreadCount = pendingItems.filter((item) => {
+  const pendingUnread = pendingItems.filter((item) => {
     if (!lastSeenAt) return true;
     return new Date(item.created_at) > new Date(lastSeenAt);
   }).length;
+  const unreadCount = pendingUnread + myUnread;
 
   useEffect(() => {
     // Sync dark mode state with document
@@ -320,10 +326,53 @@ const AppHeader = ({ isCollapsed, onToggle }: AppHeaderProps) => {
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-80 p-0 bg-popover border border-border shadow-lg">
-            <div className="p-4 border-b border-border bg-popover">
+            <div className="p-4 border-b border-border bg-popover flex items-center justify-between">
+              <h3 className="font-semibold text-foreground">{language === 'id' ? 'Notifikasi Saya' : 'My Notifications'}</h3>
+              {myUnread > 0 && (
+                <button type="button" className="text-xs text-primary hover:underline" onClick={() => markRead.mutate(undefined)}>
+                  {language === 'id' ? 'Tandai semua dibaca' : 'Mark all read'}
+                </button>
+              )}
+            </div>
+            <div className={`${isApprover ? 'max-h-56' : 'max-h-80'} overflow-y-auto bg-popover`}>
+              {myNotifications.length === 0 ? (
+                <div className="p-6 text-center">
+                  <p className="text-sm text-muted-foreground">{t("header.noNotifications")}</p>
+                </div>
+              ) : (
+                myNotifications.map((n) => (
+                  <div
+                    key={n.id}
+                    onClick={() => {
+                      if (!n.read_at) markRead.mutate([n.id]);
+                      setNotificationOpen(false);
+                      if (n.link) navigate(n.link);
+                    }}
+                    className={`p-3 border-b border-border last:border-0 hover:bg-muted/50 cursor-pointer ${n.read_at ? "" : "bg-primary/5"}`}
+                  >
+                    <div className="flex items-start gap-3">
+                      {!n.read_at && <div className={`w-2 h-2 rounded-full mt-2 flex-shrink-0 ${n.kind === 'ca_reminder' ? 'bg-warning' : 'bg-primary'}`} />}
+                      <div className={`flex-1 ${n.read_at ? "ml-5" : ""}`}>
+                        <p className="text-sm font-medium text-foreground line-clamp-2">{n.title}</p>
+                        {n.body && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{n.body}</p>}
+                        <p className="text-xs text-muted-foreground mt-1">{formatTimeAgo(n.created_at)}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="p-2 border-t border-border bg-popover">
+              <Button variant="ghost" className="w-full text-sm" onClick={() => { setNotificationOpen(false); navigate("/my-submissions"); }}>
+                {language === 'id' ? 'Lihat Pengajuan Saya' : 'View My Submissions'}
+              </Button>
+            </div>
+            {isApprover && (
+            <>
+            <div className="p-4 border-y border-border bg-popover">
               <h3 className="font-semibold text-foreground">{t("header.pendingApprovals")}</h3>
             </div>
-            <div className="max-h-80 overflow-y-auto bg-popover">
+            <div className="max-h-56 overflow-y-auto bg-popover">
               {pendingItems.length === 0 ? (
                 <div className="p-8 text-center">
                   <Bell className="h-8 w-8 text-muted-foreground mx-auto mb-2 opacity-50" />
@@ -380,6 +429,8 @@ const AppHeader = ({ isCollapsed, onToggle }: AppHeaderProps) => {
                 {t("header.viewAllNotifications")}
               </Button>
             </div>
+            </>
+            )}
           </PopoverContent>
         </Popover>
 

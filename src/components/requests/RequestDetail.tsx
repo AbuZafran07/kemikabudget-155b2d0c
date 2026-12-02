@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useNavigate } from 'react-router-dom';
 import { Separator } from '@/components/ui/separator';
 import StatusBadge from '@/components/common/StatusBadge';
 import { PDFPreviewDialog } from '@/components/payments/PDFPreviewDialog';
@@ -98,6 +99,7 @@ const attachmentTypeLabels: Record<string, string> = {
 
 export function RequestDetail({ requestId, onBack }: RequestDetailProps) {
   const { role, user } = useAuth();
+  const navigate = useNavigate();
   const [isPDFPreviewOpen, setIsPDFPreviewOpen] = useState(false);
   const [pdfPreviewData, setPdfPreviewData] = useState<PengajuanDanaData | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -616,6 +618,16 @@ export function RequestDetail({ requestId, onBack }: RequestDetailProps) {
                 <div className="bg-destructive/10 rounded-lg p-4">
                   <h4 className="font-medium text-destructive mb-2">Alasan Penolakan</h4>
                   <p className="text-foreground">{request.rejection_reason}</p>
+                  {request.status === 'rejected' && request.requester_id === user?.id && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-3"
+                      onClick={() => { onBack?.(); navigate(`/requests?duplicate=${request.id}`); }}
+                    >
+                      Ajukan ulang (salin ke pengajuan baru)
+                    </Button>
+                  )}
                 </div>
               </>
             )}

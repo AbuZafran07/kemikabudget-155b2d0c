@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { supabase } from '@/integrations/supabase/client';
 import { Plus, Search, Filter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -47,6 +48,17 @@ const Requests = () => {
       searchParams.delete('view');
       setSearchParams(searchParams, { replace: true });
     }
+  }, [searchParams, setSearchParams]);
+
+  // ?duplicate=<id> — "Ajukan ulang" / duplikat dari halaman lain (Pengajuan Saya, detail ditolak)
+  useEffect(() => {
+    const dupId = searchParams.get('duplicate');
+    if (!dupId) return;
+    searchParams.delete('duplicate');
+    setSearchParams(searchParams, { replace: true });
+    supabase.from('requests').select('*').eq('id', dupId).maybeSingle().then(({ data }) => {
+      if (data) handleDuplicate(data as unknown as Request);
+    });
   }, [searchParams, setSearchParams]);
 
   const handleCreateNew = () => {

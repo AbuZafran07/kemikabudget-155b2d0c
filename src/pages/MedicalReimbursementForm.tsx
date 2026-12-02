@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { ReceiptScanner } from "@/components/self-service/ReceiptScanner";
+import { PolicyGuide } from "@/components/self-service/PolicyGuide";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Save, Send, Heart } from "lucide-react";
@@ -214,6 +216,8 @@ const MedicalReimbursementForm = () => {
       </div>
 
       {/* Super Admin: pilih karyawan */}
+      <PolicyGuide topic="medical" />
+
       {isSuperAdmin && !isEdit && (
         <Card>
           <CardHeader className="pb-2">
@@ -282,6 +286,15 @@ const MedicalReimbursementForm = () => {
           <CardDescription>{t("medical.claimDetailsDesc")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
+          {/* Scan kuitansi: isi otomatis tanggal, nominal, nama klinik (saran) */}
+          <ReceiptScanner
+            label="Scan kuitansi (isi otomatis)"
+            onApply={(g) => {
+              if (g.date && g.date <= new Date().toISOString().split("T")[0]) setTreatmentDate(g.date);
+              if (g.amount) setClaimAmount(String(g.amount));
+              if (g.merchant && !hospitalClinic.trim()) setHospitalClinic(g.merchant);
+            }}
+          />
           {/* Treatment Date & Claim Type */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">

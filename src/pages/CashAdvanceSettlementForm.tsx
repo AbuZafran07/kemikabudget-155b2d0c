@@ -1,4 +1,7 @@
 import { useState, useEffect } from "react";
+import { ReceiptScanner } from "@/components/self-service/ReceiptScanner";
+import type { ReceiptGuess } from "@/lib/receipt-parser";
+import { PolicyGuide } from "@/components/self-service/PolicyGuide";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Plus, Trash2, Save, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -201,6 +204,26 @@ const CashAdvanceSettlementForm = () => {
     ]);
   };
 
+  // Hasil "Scan struk": isi baris kosong pertama, atau tambah baris baru
+  const applyReceipt = (g: ReceiptGuess) => {
+    setItems((rows) => {
+      const amount = g.amount ?? 0;
+      const patch = {
+        description: g.merchant ?? "",
+        quantity: 1,
+        unit_price: amount,
+        amount,
+        receipt_date: g.date ?? format(new Date(), "yyyy-MM-dd"),
+      };
+      const emptyIdx = rows.findIndex((r) => !r.description.trim() && !r.amount);
+      if (emptyIdx >= 0) return rows.map((r, i) => (i === emptyIdx ? { ...r, ...patch } : r));
+      return [...rows, {
+        id: String(Date.now()), category_id: rows[0]?.category_id ?? "", category_name: rows[0]?.category_name ?? "",
+        receipt_number: "", notes: "", ...patch,
+      }];
+    });
+  };
+
   const removeItem = (id: string) => {
     if (items.length > 1) {
       setItems(items.filter((item) => item.id !== id));
@@ -340,6 +363,7 @@ const CashAdvanceSettlementForm = () => {
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Main Form */}
         <div className="lg:col-span-2 space-y-6">
+          <PolicyGuide topic="settlement" />
           {/* CA Summary */}
           <Card>
             <CardHeader>
@@ -372,6 +396,9 @@ const CashAdvanceSettlementForm = () => {
                 {t("cashAdvance.addItem")}
               </Button>
             </CardHeader>
+            <div className="px-6 pb-4">
+              <ReceiptScanner onApply={applyReceipt} label={language === "en" ? "Scan receipt" : "Scan struk (isi otomatis)"} />
+            </div>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <Table>
