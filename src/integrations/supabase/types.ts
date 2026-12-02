@@ -2930,6 +2930,20 @@ export type Database = {
         Args: { p_ids?: string[] | null }
         Returns: number
       }
+      get_ca_report_watchlist: {
+        Args: { p_within_days?: number }
+        Returns: {
+          activity_end_date: string
+          ca_id: string
+          ca_number: string
+          days_left: number
+          division_code: string
+          requester_id: string
+          requester_name: string
+          settlement_due_date: string
+          total_amount: number
+        }[]
+      }
       get_budget_line_commitments: {
         Args: { p_period_id?: string | null }
         Returns: {
