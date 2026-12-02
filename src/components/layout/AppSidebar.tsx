@@ -28,6 +28,7 @@ import {
   DatabaseBackup,
   Gauge,
   ListChecks,
+  ShieldAlert,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -61,6 +62,7 @@ const getMenuSections = (): MenuSection[] => [
     titleKey: "nav.summary",
     items: [
       { titleKey: "nav.dashboard", icon: LayoutDashboard, href: "/dashboard" },
+      { titleKey: "nav.controlCenter", icon: ShieldAlert, href: "/control-center", roles: ["super_admin", "finance", "executive"] },
     ],
   },
   {
