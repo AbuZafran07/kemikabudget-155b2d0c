@@ -74,6 +74,36 @@ Deno.serve(async (req) => {
       );
     }
 
+    // Require OTP completed server-side for this exact session
+    const callerToken = authHeader.replace(/^Bearer\s+/i, '').trim();
+    let callerSessionId: string | null = null;
+    try {
+      const part = callerToken.split('.')[1];
+      const json = atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='));
+      const sid = JSON.parse(json)?.session_id;
+      callerSessionId = typeof sid === 'string' ? sid : null;
+    } catch {
+      callerSessionId = null;
+    }
+    if (!callerSessionId) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'OTP verification required' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+    const { count: otpCount, error: otpError } = await supabaseAdmin
+      .from('audit_logs')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', callerUser.id)
+      .eq('event_type', 'otp_verified')
+      .eq('metadata->>session_id', callerSessionId);
+    if (otpError || !otpCount) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'OTP verification required' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     // Rate limiting: max 50 users created per hour per admin
     const oneHourAgo = new Date(Date.now() - 3600000).toISOString();
     const { count: recentCreations, error: rateLimitError } = await supabaseAdmin
@@ -152,7 +182,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    console.log(`Creating user: ${email} with role: ${role}`);
+    console.log(`Creating user with role: ${role}`);
 
     // Create the user in auth.users using admin API
     const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
@@ -218,7 +248,7 @@ Deno.serve(async (req) => {
       metadata: { email: email, role: role, division_id: divisionId },
     });
 
-    console.log(`User ${email} created successfully`);
+    console.log('User created successfully');
 
     return new Response(
       JSON.stringify({ 

@@ -3135,6 +3135,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_active_user: { Args: { _user_id: string }; Returns: boolean }
       mark_my_notifications_read: {
         Args: { p_ids?: string[] }
         Returns: number

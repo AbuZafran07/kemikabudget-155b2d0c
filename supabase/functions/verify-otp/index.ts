@@ -178,6 +178,17 @@ async function getUserOtpSecret(userId: string, supabase: SupabaseClient): Promi
   return secretData?.secret || null;
 }
 
+function sessionIdFromToken(token: string): string | null {
+  try {
+    const part = token.split('.')[1];
+    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '='));
+    const sid = JSON.parse(json)?.session_id;
+    return typeof sid === 'string' ? sid : null;
+  } catch {
+    return null;
+  }
+}
+
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get('origin');
   const corsHeaders = getCorsHeaders(origin);
@@ -316,7 +327,7 @@ Deno.serve(async (req: Request) => {
           entity_type: 'auth',
           event_type: 'otp_verified',
           description: 'OTP verification successful (RFC 6238)',
-          metadata: { algorithm: 'HMAC-SHA1', digits: 6, period: 30 },
+          metadata: { algorithm: 'HMAC-SHA1', digits: 6, period: 30, session_id: sessionIdFromToken(verifyToken) },
         });
 
         return new Response(

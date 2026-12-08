@@ -63,7 +63,7 @@ Deno.serve(async (req: Request) => {
     // Find attachments for settled/cancelled requests older than 60 days
     const { data: requestAttachments, error: raError } = await supabase
       .from('request_attachments')
-      .select('id, file_path, request_id, requests!inner(status, settled_at, updated_at)')
+      .select('id, file_path, request_id, uploaded_by, requests!inner(status, settled_at, updated_at)')
       .in('requests.status', ['settled', 'cancelled'])
       .lt('requests.updated_at', sixtyDaysAgo)
       .limit(500);
@@ -74,7 +74,9 @@ Deno.serve(async (req: Request) => {
 
     let requestFilesDeleted = 0;
     if (requestAttachments && requestAttachments.length > 0) {
-      const filePaths = requestAttachments.map(a => a.file_path);
+      const filePaths = requestAttachments
+        .filter(a => typeof a.file_path === 'string' && a.file_path.startsWith(`${a.uploaded_by}/${a.request_id}/`) && a.file_path.split('/').length === 3 && !a.file_path.includes('..'))
+        .map(a => a.file_path);
       const ids = requestAttachments.map(a => a.id);
 
       // Delete from storage
@@ -113,7 +115,9 @@ Deno.serve(async (req: Request) => {
 
     let medicalFilesDeleted = 0;
     if (medicalAttachments && medicalAttachments.length > 0) {
-      const filePaths = medicalAttachments.map(a => a.file_path);
+      const filePaths = medicalAttachments
+        .filter(a => typeof a.file_path === 'string' && a.file_path.startsWith(`${a.claim_id}/`) && !a.file_path.includes('..'))
+        .map(a => a.file_path);
       const ids = medicalAttachments.map(a => a.id);
 
       const { error: storageError } = await supabase.storage
