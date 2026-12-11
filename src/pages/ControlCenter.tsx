@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { TablePagination } from "@/components/common/TablePagination";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -93,6 +94,20 @@ const ControlCenter = () => {
     if (n.has(k)) n.delete(k); else n.add(k);
     return n;
   });
+  const [pg, setPg] = useState({ queue: { page: 1, size: 10 }, lines: { page: 1, size: 10 }, ca: { page: 1, size: 10 } });
+  type PgKey = keyof typeof pg;
+  const slice = <T,>(rows: T[], k: PgKey) => {
+    const maxPage = Math.max(1, Math.ceil(rows.length / pg[k].size));
+    const page = Math.min(pg[k].page, maxPage);
+    return rows.slice((page - 1) * pg[k].size, page * pg[k].size);
+  };
+  const pager = (k: PgKey, total: number) => total > 0 ? (
+    <div className="border-t px-2">
+      <TablePagination currentPage={Math.min(pg[k].page, Math.max(1, Math.ceil(total / pg[k].size)))} totalItems={total} pageSize={pg[k].size}
+        onPageChange={(page) => setPg((o) => ({ ...o, [k]: { ...o[k], page } }))}
+        onPageSizeChange={(size) => setPg((o) => ({ ...o, [k]: { page: 1, size } }))} />
+    </div>
+  ) : null;
   const allChecked = queue.length > 0 && queue.every((a) => selected.has(`${a.type}:${a.id}`));
 
   const [bulkMode, setBulkMode] = useState<BulkMode | null>(null);
@@ -179,7 +194,7 @@ const ControlCenter = () => {
               <div className="flex items-end gap-2">
                 <div className="space-y-1">
                   <Label className="text-xs">Menunggu minimal (hari)</Label>
-                  <Input type="number" min={0} className="w-28" value={minDays} onChange={(e) => setMinDays(Math.max(0, Number(e.target.value) || 0))} />
+                  <Input type="number" min={0} className="w-28" value={minDays} onChange={(e) => { setMinDays(Math.max(0, Number(e.target.value) || 0)); setPg((o) => ({ ...o, queue: { ...o.queue, page: 1 } })); }} />
                 </div>
                 {canAct && (
                   <>
@@ -218,7 +233,7 @@ const ControlCenter = () => {
                     <TableRow><TableCell colSpan={9} className="text-center py-8"><Loader2 className="h-5 w-5 animate-spin inline" /></TableCell></TableRow>
                   ) : queue.length === 0 ? (
                     <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">Tidak ada pengajuan yang menunggu selama {minDays} hari atau lebih.</TableCell></TableRow>
-                  ) : queue.map((a) => (
+                  ) : slice(queue, "queue").map((a) => (
                     <TableRow key={`${a.type}:${a.id}`}>
                       {canAct && <TableCell><Checkbox checked={selected.has(`${a.type}:${a.id}`)} onCheckedChange={() => toggle(a)} /></TableCell>}
                       <TableCell className="font-mono text-xs">
@@ -241,6 +256,7 @@ const ControlCenter = () => {
                 </TableBody>
               </Table>
             </CardContent>
+            {pager("queue", queue.length)}
           </Card>
           {!canAct && <p className="text-xs text-muted-foreground">Persetujuan dan penolakan massal hanya untuk Super Admin.</p>}
         </TabsContent>
@@ -269,7 +285,7 @@ const ControlCenter = () => {
                     <TableRow><TableCell colSpan={7} className="text-center py-8"><Loader2 className="h-5 w-5 animate-spin inline" /></TableCell></TableRow>
                   ) : alertLines.length === 0 ? (
                     <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Semua pos aman.</TableCell></TableRow>
-                  ) : alertLines.map((l) => (
+                  ) : slice(alertLines, "lines").map((l) => (
                     <TableRow key={l.id}>
                       <TableCell>{l.division}</TableCell>
                       <TableCell>{l.category}</TableCell>
@@ -290,6 +306,7 @@ const ControlCenter = () => {
                 </TableBody>
               </Table>
             </CardContent>
+            {pager("lines", alertLines.length)}
           </Card>
         </TabsContent>
 
@@ -317,7 +334,7 @@ const ControlCenter = () => {
                     <TableRow><TableCell colSpan={7} className="text-center py-8"><Loader2 className="h-5 w-5 animate-spin inline" /></TableCell></TableRow>
                   ) : caWatch.length === 0 ? (
                     <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Tidak ada laporan yang terlambat atau segera jatuh tempo.</TableCell></TableRow>
-                  ) : caWatch.map((c) => (
+                  ) : slice(caWatch, "ca").map((c) => (
                     <TableRow key={c.ca_id}>
                       <TableCell className="font-mono text-xs">
                         <button type="button" className="text-primary hover:underline" onClick={() => navigate(`/cash-advance/${c.ca_id}`)}>{c.ca_number}</button>
@@ -337,6 +354,7 @@ const ControlCenter = () => {
                 </TableBody>
               </Table>
             </CardContent>
+            {pager("ca", caWatch.length)}
           </Card>
         </TabsContent>
       </Tabs>
