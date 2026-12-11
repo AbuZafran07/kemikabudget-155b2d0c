@@ -1,3 +1,4 @@
+import { TrendingUp } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -99,6 +100,7 @@ const getMenuSections = (): MenuSection[] => [
       { titleKey: "nav.budgetPeriods", icon: CalendarDays, href: "/budget-periods", roles: ["super_admin", "admin"] },
       { titleKey: "nav.yearEnd", icon: CalendarCheck, href: "/year-end", roles: ["super_admin", "finance", "executive"] },
       { titleKey: "nav.budgetTransfer", icon: ArrowRightLeft, href: "/budget-transfer" },
+      { titleKey: "nav.budgetTopup", icon: TrendingUp, href: "/budget-topup", roles: ["super_admin", "admin", "finance", "executive"] },
       { titleKey: "nav.budgetBrake", icon: Gauge, href: "/budget-brake", roles: ["super_admin", "executive", "finance"] },
     ],
   },

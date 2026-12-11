@@ -411,6 +411,137 @@ export type Database = {
         }
         Relationships: []
       }
+      budget_topup_items: {
+        Row: {
+          allocated_before: number | null
+          amount: number
+          created_at: string
+          division_budget_id: string
+          id: string
+          notes: string | null
+          topup_id: string
+          used_before: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          allocated_before?: number | null
+          amount: number
+          created_at?: string
+          division_budget_id: string
+          id?: string
+          notes?: string | null
+          topup_id: string
+          used_before?: number | null
+        }
+        Update: {
+          allocated_before?: number | null
+          amount?: number
+          created_at?: string
+          division_budget_id?: string
+          id?: string
+          notes?: string | null
+          topup_id?: string
+          used_before?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "budget_topup_items_division_budget_id_fkey"
+            columns: ["division_budget_id"]
+            isOneToOne: false
+            referencedRelation: "division_budgets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "budget_topup_items_topup_id_fkey"
+            columns: ["topup_id"]
+            isOneToOne: false
+            referencedRelation: "budget_topup_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      budget_topup_requests: {
+        Row: {
+          approval_note: string | null
+          approved_at: string | null
+          approved_by: string | null
+          created_at: string
+          division_id: string
+          id: string
+          period_id: string
+          reason: string
+          reference_number: string | null
+          rejected_at: string | null
+          rejected_by: string | null
+          rejection_reason: string | null
+          requester_id: string
+          status: string
+          submitted_at: string | null
+          title: string
+          topup_number: string
+          total_amount: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          approval_note?: string | null
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          division_id: string
+          id?: string
+          period_id: string
+          reason: string
+          reference_number?: string | null
+          rejected_at?: string | null
+          rejected_by?: string | null
+          rejection_reason?: string | null
+          requester_id?: string
+          status?: string
+          submitted_at?: string | null
+          title: string
+          topup_number?: string
+          total_amount?: number
+          updated_at?: string
+        }
+        Update: {
+          approval_note?: string | null
+          approved_at?: string | null
+          approved_by?: string | null
+          created_at?: string
+          division_id?: string
+          id?: string
+          period_id?: string
+          reason?: string
+          reference_number?: string | null
+          rejected_at?: string | null
+          rejected_by?: string | null
+          rejection_reason?: string | null
+          requester_id?: string
+          status?: string
+          submitted_at?: string | null
+          title?: string
+          topup_number?: string
+          total_amount?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "budget_topup_requests_division_id_fkey"
+            columns: ["division_id"]
+            isOneToOne: false
+            referencedRelation: "divisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "budget_topup_requests_period_id_fkey"
+            columns: ["period_id"]
+            isOneToOne: false
+            referencedRelation: "budget_periods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       budget_transfers: {
         Row: {
           amount: number
@@ -2833,6 +2964,10 @@ export type Database = {
         Args: { p_adjustment_id: string; p_note?: string }
         Returns: Json
       }
+      approve_budget_topup: {
+        Args: { p_note?: string; p_topup_id: string }
+        Returns: Json
+      }
       approve_budget_transfer: {
         Args: { p_transfer_id: string }
         Returns: Json
@@ -3169,6 +3304,10 @@ export type Database = {
       record_otp_failure: { Args: { p_user_id: string }; Returns: undefined }
       reject_adjustment: {
         Args: { p_adjustment_id: string; p_reason: string }
+        Returns: Json
+      }
+      reject_budget_topup: {
+        Args: { p_reason: string; p_topup_id: string }
         Returns: Json
       }
       reject_budget_transfer: {

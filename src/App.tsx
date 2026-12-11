@@ -16,6 +16,7 @@ import BankPayments from "./pages/BankPayments";
 import BudgetPlanning from "./pages/BudgetPlanning";
 import BudgetPeriods from "./pages/BudgetPeriods";
 import BudgetTransfer from "./pages/BudgetTransfer";
+import BudgetTopup from "./pages/BudgetTopup";
 import BudgetBrake from "./pages/BudgetBrake";
 import MySubmissions from "./pages/MySubmissions";
 import ControlCenter from "./pages/ControlCenter";
@@ -120,6 +121,7 @@ const App = () => (
                   </ProtectedRoute>
                 } />
                 <Route path="/budget-transfer" element={<BudgetTransfer />} />
+                <Route path="/budget-topup" element={<BudgetTopup />} />
                 <Route path="/budget-brake" element={
                   <ProtectedRoute requiredRole="finance">
                     <BudgetBrake />
