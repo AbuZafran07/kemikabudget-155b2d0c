@@ -73,6 +73,21 @@ export default function BudgetTopup() {
       .eq("division_id", formDivision).eq("period_id", period!.id)).data ?? [],
   });
 
+  // Dana yang sedang diajukan per pos (Pengajuan Dana menunggu persetujuan + CA belum direalisasi),
+  // sama dengan kolom "Dalam Pengajuan" di Rencana Anggaran — agar "sisa" di sini sinkron.
+  const { data: commitments } = useQuery({
+    queryKey: ["budget_line_commitments", "topup", open || !!detail],
+    enabled: open || !!detail,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_budget_line_commitments", { p_period_id: null });
+      if (error) throw error;
+      return new Map((data ?? []).map((r) => [r.budget_id, Number(r.pending_amount) || 0]));
+    },
+  });
+  const pendingOf = (budgetId: string) => commitments?.get(budgetId) ?? 0;
+  const availableOf = (b: { id: string; allocated_amount: number; used_amount: number }) =>
+    Number(b.allocated_amount) - Number(b.used_amount) - pendingOf(b.id);
+
   const openForm = (r?: TopupRow) => {
     setEditing(r ?? null);
     setDivisionId(r?.division_id ?? (isSuperAdmin ? "" : profile?.division_id ?? ""));
@@ -191,11 +206,33 @@ export default function BudgetTopup() {
                     <div className="flex gap-2">
                       <Select value={l.division_budget_id} onValueChange={(v) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, division_budget_id: v } : x))}>
                         <SelectTrigger className="flex-1"><SelectValue placeholder={formDivision ? "Pilih pos" : "Pilih divisi dulu"} /></SelectTrigger>
-                        <SelectContent>{budgets.map((x: any) => <SelectItem key={x.id} value={x.id}>{x.cost_categories?.name} — sisa {rp(x.allocated_amount - x.used_amount)}</SelectItem>)}</SelectContent>
+                        <SelectContent>{budgets.map((x: any) => <SelectItem key={x.id} value={x.id}>{x.cost_categories?.name} — sisa tersedia {rp(availableOf(x))}</SelectItem>)}</SelectContent>
                       </Select>
                       <Button size="icon" variant="ghost" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
                     </div>
-                    {b && <p className="text-xs text-muted-foreground">Pagu {rp(b.allocated_amount)} · Terpakai {rp(b.used_amount)} · Sisa {rp(b.allocated_amount - b.used_amount)}{Number(l.amount) > 0 && <> · <span className="font-medium text-foreground">Pagu baru {rp(Number(b.allocated_amount) + Number(l.amount))}</span></>}</p>}
+                    {b && (() => {
+                      const avail = availableOf(b);
+                      const add = Number(l.amount) || 0;
+                      return (
+                        <div className="text-xs text-muted-foreground space-y-0.5">
+                          <p>
+                            Pagu {rp(b.allocated_amount)} · Terpakai {rp(b.used_amount)} · Dalam Pengajuan {rp(pendingOf(b.id))} ·{" "}
+                            <span className={avail < 0 ? "text-destructive font-medium" : "font-medium text-foreground"}>Sisa Tersedia {rp(avail)}</span>
+                          </p>
+                          {avail < 0 && add < -avail && (
+                            <p className="text-destructive">
+                              Kekurangan {rp(-avail - add)} agar semua pengajuan yang sedang berjalan tertutup.{" "}
+                              <button type="button" className="underline" onClick={() => setLines((ls) => ls.map((x, j) => j === i ? { ...x, amount: String(Math.ceil(-avail)) } : x))}>
+                                Isi {rp(-avail)}
+                              </button>
+                            </p>
+                          )}
+                          {add > 0 && (
+                            <p className="font-medium text-foreground">Pagu baru {rp(Number(b.allocated_amount) + add)} · Sisa tersedia setelah top up {rp(avail + add)}</p>
+                          )}
+                        </div>
+                      );
+                    })()}
                     <div className="grid gap-2 sm:grid-cols-[200px_1fr]">
                       <Input type="number" min={1} placeholder="Nominal tambahan" value={l.amount} onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, amount: e.target.value } : x))} />
                       <Input placeholder="Keterangan kebutuhan pos ini" value={l.notes} onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, notes: e.target.value } : x))} />
@@ -226,10 +263,14 @@ export default function BudgetTopup() {
               <p><b>Perihal:</b> {detail.title}</p>
               <p className="whitespace-pre-wrap"><b>Alasan:</b> {detail.reason}</p>
               {detail.reference_number && <p><b>Referensi:</b> {detail.reference_number}</p>}
-              <Table><TableHeader><TableRow><TableHead>Pos</TableHead><TableHead className="text-right">Pagu saat diajukan</TableHead><TableHead className="text-right">Tambahan</TableHead><TableHead>Keterangan</TableHead></TableRow></TableHeader>
+              <Table><TableHeader><TableRow><TableHead>Pos</TableHead><TableHead className="text-right">Pagu saat diajukan</TableHead><TableHead className="text-right">Sisa tersedia saat ini</TableHead><TableHead className="text-right">Tambahan</TableHead><TableHead>Keterangan</TableHead></TableRow></TableHeader>
                 <TableBody>{detail.budget_topup_items?.map((i) => (
                   <TableRow key={i.id}><TableCell>{i.division_budgets?.cost_categories?.name}</TableCell>
                     <TableCell className="text-right">{i.allocated_before != null ? rp(i.allocated_before) : "-"}</TableCell>
+                    <TableCell className="text-right">{i.division_budgets ? (() => {
+                      const avail = Number(i.division_budgets.allocated_amount) - Number(i.division_budgets.used_amount) - pendingOf(i.division_budget_id);
+                      return <span className={avail < 0 ? "text-destructive" : ""}>{rp(avail)}</span>;
+                    })() : "-"}</TableCell>
                     <TableCell className="text-right">{rp(i.amount)}</TableCell><TableCell>{i.notes}</TableCell></TableRow>))}</TableBody></Table>
               <p className="text-right font-semibold">Total: {rp(detail.total_amount)}</p>
               {detail.approval_note && <p><b>Catatan persetujuan:</b> {detail.approval_note}</p>}
