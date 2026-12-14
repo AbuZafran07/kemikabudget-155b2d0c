@@ -118,7 +118,7 @@ export default function BudgetTopup() {
   const pending = (list.data ?? []).filter((r) => r.status === "submitted").length;
 
   return (
-    <div className="space-y-4">
+    <div className="p-6 space-y-6 animate-fade-in">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2"><TrendingUp className="h-6 w-6" /> Permohonan Top Up Anggaran</h1>
