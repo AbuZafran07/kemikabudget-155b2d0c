@@ -1,4 +1,7 @@
 import { useState, useMemo } from "react";
+import { useBudgetReportDetails } from '@/hooks/useBudgetReportDetails';
+import BudgetBreakdownTable from '@/components/reports/BudgetBreakdownTable';
+import { BUDGET_COLUMNS } from '@/lib/budget-reporting';
 import {
   Search,
   Plus,
@@ -155,23 +158,12 @@ const BudgetPlanning = () => {
   // Calculate stats from filtered data
   const totalBudgets = filteredBudgets.length;
   const filteredTotalAllocated = filteredBudgets.reduce((sum, b) => sum + b.allocated_amount, 0);
-  const lineInfo = (b: DivisionBudget) => {
-    const c = commitments?.get(b.id);
-    const pending = c?.pending ?? 0;
-    return {
-      pending,
-      pendingRequest: c?.pendingRequest ?? 0,
-      pendingCa: c?.pendingCa ?? 0,
-      approvedUnpaid: c?.approvedUnpaid ?? 0,
-      held: c?.held ?? 0,
-      /** Sisa setelah dikurangi Terpakai dan dana yang sedang diajukan */
-      available: b.allocated_amount - b.used_amount - pending,
-    };
-  };
+  const reportDetails = useBudgetReportDetails(filteredBudgets, commitments);
+  const lineInfo = (b: DivisionBudget) => reportDetails.lines.get(b.id)!;
   const filteredTotalUsed = filteredBudgets.reduce((sum, b) => sum + b.used_amount, 0);
   const filteredTotalPending = filteredBudgets.reduce((sum, b) => sum + lineInfo(b).pending, 0);
   const filteredTotalApprovedUnpaid = filteredBudgets.reduce((sum, b) => sum + lineInfo(b).approvedUnpaid, 0);
-  const filteredTotalAvailable = filteredTotalAllocated - filteredTotalUsed - filteredTotalPending;
+  const filteredTotalAvailable = filteredBudgets.reduce((s,b)=>s+lineInfo(b).available,0);
   const idr = (n: number) => formatCurrency(n);
 
   const renderUsedCell = (b: DivisionBudget) => {
@@ -215,14 +207,14 @@ const BudgetPlanning = () => {
   };
 
   const handleExport = () => {
-    const headers = ['Periode', 'Tahun', 'Kode Divisi', 'Divisi', 'Kode Kategori', 'Kategori', 'Alokasi (IDR)', 'Terpakai (IDR)', 'Disetujui Belum Dibayar (IDR)', 'Dalam Pengajuan (IDR)', 'Sisa Tersedia (IDR)', 'Ditahan Kontrol Pelepasan Anggaran (IDR)', 'Utilisasi (%)'];
+    const headers = ['Periode', 'Tahun', 'Kode Divisi', 'Divisi', 'Kode Kategori', 'Kategori', ...BUDGET_COLUMNS.map(([,label])=>`${label} (IDR)`), 'Disetujui Belum Dibayar (IDR)', 'Utilisasi (%)'];
     const rows = filteredBudgets.map((b) => {
       const info = lineInfo(b);
       const util = b.allocated_amount > 0 ? ((b.used_amount / b.allocated_amount) * 100).toFixed(1) : '0';
       return [
         b.budget_periods?.name, b.budget_periods?.year, b.divisions?.code, b.divisions?.name,
-        b.cost_categories?.code, b.cost_categories?.name, b.allocated_amount, b.used_amount,
-        info.approvedUnpaid, info.pending, info.available, info.held, util,
+        b.cost_categories?.code, b.cost_categories?.name, ...BUDGET_COLUMNS.map(([k])=>info[k]),
+        info.approvedUnpaid, util,
       ].map(csvCell).join(',');
     });
     const csv = [headers.map(csvCell).join(','), ...rows].join('\n');
@@ -239,7 +231,7 @@ const BudgetPlanning = () => {
     const divisionLabel = divisionFilter === "all"
       ? undefined
       : divisions?.find(d => d.id === divisionFilter)?.name;
-    generateBudgetPlanningPDF(filteredBudgets, { periodLabel, divisionLabel });
+    generateBudgetPlanningPDF(filteredBudgets, { periodLabel, divisionLabel }, reportDetails.lines);
   };
 
   // Group by division for "Per Divisi" tab
@@ -357,11 +349,11 @@ const BudgetPlanning = () => {
               <Upload className="h-4 w-4" />
               Import
             </Button>
-            <Button variant="outline" className="gap-2" onClick={handleExport} disabled={filteredBudgets.length === 0}>
+            <Button variant="outline" className="gap-2" onClick={handleExport} disabled={filteredBudgets.length === 0 || reportDetails.isLoading || !!reportDetails.error}>
               <Download className="h-4 w-4" />
               Export
             </Button>
-            <Button variant="outline" className="gap-2" onClick={handleExportPDF} disabled={filteredBudgets.length === 0}>
+            <Button variant="outline" className="gap-2" onClick={handleExportPDF} disabled={filteredBudgets.length === 0 || reportDetails.isLoading || !!reportDetails.error}>
               <FileText className="h-4 w-4" />
               Export PDF
             </Button>
@@ -465,6 +457,11 @@ const BudgetPlanning = () => {
       </div>
 
       {/* Tabs */}
+      <Card><CardHeader><CardTitle>Rincian Pagu dan Pengajuan Berjalan</CardTitle></CardHeader><CardContent>
+        {reportDetails.isLoading ? <p>Memuat rincian…</p> : reportDetails.error ? <p role="alert">Gagal memuat laporan: {reportDetails.error.message}</p> :
+          <BudgetBreakdownTable rows={filteredBudgets.map(b=>({id:b.id,division:b.divisions?.name || '-',category:b.cost_categories?.name || '-',breakdown:lineInfo(b)}))}/>}
+      </CardContent></Card>
+
       <Tabs defaultValue="list" className="space-y-4">
         <TabsList>
           <TabsTrigger value="list">

@@ -1,4 +1,10 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useBudgetReportDetails } from '@/hooks/useBudgetReportDetails';
+import BudgetBreakdownTable from '@/components/reports/BudgetBreakdownTable';
+import StatusBadge from '@/components/common/StatusBadge';
+import { TablePagination } from '@/components/common/TablePagination';
+import { BUDGET_COLUMNS, readReportRows, expenseStatuses, caExpenseAmount, sumBreakdowns } from '@/lib/budget-reporting';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { format, startOfYear } from 'date-fns';
@@ -52,6 +58,7 @@ import {
 import { cn } from '@/lib/utils';
 import {
   generateBudgetReportPDF,
+  generateTopupPipelinePDF,
   generateExpenseReportPDF,
   generateOverBudgetReportPDF,
   generateCategoryAnalysisPDF,
@@ -60,13 +67,18 @@ import {
 import { Heart } from 'lucide-react';
 import EntertainmentNominativeReportCard from '@/components/entertainment/EntertainmentNominativeReportCard';
 
-type ReportType = 'budget-vs-actual' | 'detail-expense' | 'over-budget' | 'category-analysis' | 'medical-reimbursement';
+type ReportType = 'budget-vs-actual' | 'detail-expense' | 'over-budget' | 'category-analysis' | 'medical-reimbursement' | 'topup-pipeline';
 
 const Reports = () => {
   const { role, profile } = useAuth();
   const { language } = useLanguage();
   const isSuperAdminOrFinance = role === 'super_admin' || role === 'finance' || role === 'executive';
-  const [reportType, setReportType] = useState<ReportType>('budget-vs-actual');
+  const [params, setParams] = useSearchParams();
+  const reportType = (params.get('report') || 'budget-vs-actual') as ReportType;
+  const setReportType = (v: ReportType) => setParams(p => {p.set('report',v); p.set('budgetPage','1'); p.set('topupPage','1'); return p;});
+  const expenseStatus = params.get('expenseStatus') || 'all';
+  const topupStatus = params.get('topupStatus') || 'submitted';
+  const updateReportFilter = (key: string, value: string) => setParams(p => {p.set(key,value); p.set('topupPage','1'); return p;});
   const [selectedDivision, setSelectedDivision] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedYear, setSelectedYear] = useState<string>(new Date().getFullYear().toString());
@@ -134,7 +146,8 @@ const Reports = () => {
 
   // Fetch budget utilization report
   const { data: budgetReport = [], isLoading: isLoadingBudget } = useQuery({
-    queryKey: ['report-budget-utilization', selectedDivision, selectedYear],
+    queryKey: ['report-budget-utilization', profile?.id, role, selectedDivision, selectedCategory, selectedYear],
+    refetchInterval: 30_000,
     queryFn: async () => {
       let query = supabase
         .from('division_budgets')
@@ -153,17 +166,25 @@ const Reports = () => {
         query = query.eq('division_id', profile.division_id);
       }
 
-      const { data, error } = await query.order('division_id');
-      if (error) throw error;
+      if (selectedCategory !== 'all') query = query.eq('category_id', selectedCategory);
+      const data = await readReportRows(() => query.order('id'));
       
       // Filter by year
       return data?.filter((d: any) => d.period?.year?.toString() === selectedYear) || [];
     },
   });
 
+  const budgetDetails = useBudgetReportDetails(budgetReport);
+  const breakdownRows = budgetReport.map((b: any) => ({id:b.id, division:b.division?.name || '-', category:b.category?.name || '-', breakdown:budgetDetails.lines.get(b.id)!}));
+  const budgetTotals = sumBreakdowns(breakdownRows.map(r=>r.breakdown));
+  const filteredTopups = budgetDetails.topups.filter(t => topupStatus === 'all' || t.status === topupStatus);
+  const topupSize = [10,25,50].includes(Number(params.get('topupSize'))) ? Number(params.get('topupSize')) : 10;
+  const topupPage = Math.min(Math.max(1, Number(params.get('topupPage')) || 1), Math.max(1, Math.ceil(filteredTopups.length/topupSize)));
+
   // Fetch expense report - fixed to not use FK hints
   const { data: expenseReport = [], isLoading: isLoadingExpense } = useQuery({
-    queryKey: ['report-expense', selectedDivision, selectedCategory, dateFrom, dateTo],
+    queryKey: ['report-expense', profile?.id, role, selectedDivision, selectedCategory, dateFrom, dateTo, expenseStatus],
+    refetchInterval: 30_000,
     queryFn: async () => {
       let query = supabase
         .from('requests')
@@ -180,8 +201,8 @@ const Reports = () => {
           division:divisions(name, code),
           category:cost_categories(name, code)
         `)
-        .in('status', ['approved', 'paid', 'settled'])
-        .order('created_at', { ascending: false });
+        .in('status', expenseStatuses(expenseStatus).filter(v => v !== 'partially_settled') as any)
+        .order('created_at', { ascending: false }).order('id');
 
       if (selectedDivision !== 'all' && isSuperAdminOrFinance) {
         query = query.eq('division_id', selectedDivision);
@@ -197,11 +218,10 @@ const Reports = () => {
         query = query.gte('created_at', dateFrom.toISOString());
       }
       if (dateTo) {
-        query = query.lte('created_at', dateTo.toISOString());
+        query = query.lte('created_at', new Date(new Date(dateTo).setHours(23,59,59,999)).toISOString());
       }
 
-      const { data, error } = await query;
-      if (error) throw error;
+      const data = await readReportRows(() => query);
 
       // Fetch requester names separately - use profiles_secure view for data masking
       let reqProfiles: any[] = [];
@@ -229,7 +249,7 @@ const Reports = () => {
           requester_id,
           division:divisions(name, code)
         `)
-        .in('status', ['approved', 'paid', 'partially_settled', 'settled']);
+        .in('status', expenseStatuses(expenseStatus) as any).order('id');
 
       if (selectedDivision !== 'all' && isSuperAdminOrFinance) {
         caQuery = caQuery.eq('division_id', selectedDivision);
@@ -241,19 +261,21 @@ const Reports = () => {
         caQuery = caQuery.gte('created_at', dateFrom.toISOString());
       }
       if (dateTo) {
-        caQuery = caQuery.lte('created_at', dateTo.toISOString());
+        caQuery = caQuery.lte('created_at', new Date(new Date(dateTo).setHours(23,59,59,999)).toISOString());
       }
 
-      const { data: caData } = await caQuery;
+      let caData = await readReportRows(() => caQuery);
 
       // Fetch categories for CAs from cash_advance_items
       let caCategoryMap: Record<string, { name: string; code: string }> = {};
       if (caData && caData.length > 0) {
         const caIds = caData.map((ca: any) => ca.id);
-        const { data: caItems } = await supabase
-          .from('cash_advance_items')
-          .select('cash_advance_id, category:cost_categories(name, code)')
-          .in('cash_advance_id', caIds);
+        const caItems: any[] = [];
+        for(let i=0;i<caIds.length;i+=100) caItems.push(...await readReportRows(() => supabase.from('cash_advance_items').select('id,cash_advance_id,category_id,amount, category:cost_categories(name, code)').in('cash_advance_id', caIds.slice(i,i+100)).order('id')));
+        if (selectedCategory !== 'all') {
+          const ids = new Set(caItems.filter(i=>i.category_id === selectedCategory).map(i=>i.cash_advance_id));
+          caData = caData.filter(ca=>ids.has(ca.id));
+        }
 
         // Use the first item's category as the CA's primary category
         caItems?.forEach((item: any) => {
@@ -266,7 +288,7 @@ const Reports = () => {
       // Merge CA data into combined results - use total_realized for settled CAs
       const caRows = (caData || []).map((ca: any) => {
         const isSettled = ca.status === 'settled' || ca.status === 'partially_settled';
-        const realizedAmount = isSettled && ca.total_realized ? Number(ca.total_realized) : Number(ca.total_amount);
+        const realizedAmount = caExpenseAmount(ca);
         return {
           id: ca.id,
           request_number: ca.ca_number,
@@ -696,10 +718,13 @@ const Reports = () => {
   };
 
   const handleExportExcel = () => {
-    if (reportType === 'budget-vs-actual') {
+    if (reportType === 'topup-pipeline') {
+      exportToCSV(filteredTopups.map(t=>({nomor:t.topup_number, divisi:t.division?.name, perihal:t.title, alasan:t.reason, jumlah:t.amount, pos_terfilter:t.itemCount,status:t.status,tanggal:t.submitted_at || t.created_at})), 'permohonan_topup', ['nomor','divisi','perihal','alasan','jumlah','pos_terfilter','status','tanggal']);
+    } else if (reportType === 'budget-vs-actual') {
       const exportData = budgetReport.map((row: any) => ({
         division: row.division?.name || '',
         category: row.category?.name || '',
+        ...budgetDetails.lines.get(row.id),
         allocated: row.allocated_amount,
         used: row.used_amount,
         remaining: Number(row.allocated_amount) - Number(row.used_amount),
@@ -707,7 +732,7 @@ const Reports = () => {
           ? ((Number(row.used_amount) / Number(row.allocated_amount)) * 100).toFixed(1) + '%'
           : '0%',
       }));
-      exportToCSV(exportData, 'budget_vs_actual', ['division', 'category', 'allocated', 'used', 'remaining', 'utilization']);
+      exportToCSV(exportData, 'budget_vs_actual', ['division', 'category', ...BUDGET_COLUMNS.map(([key])=>key), 'approvedUnpaid', 'utilization']);
     } else if (reportType === 'detail-expense') {
       const exportData = expenseReport.map((row: any) => ({
         request_number: row.request_number,
@@ -764,12 +789,15 @@ const Reports = () => {
       ? divisions.find((d: any) => d.id === selectedDivision)?.name 
       : undefined;
 
-    if (reportType === 'budget-vs-actual') {
+    if (reportType === 'topup-pipeline') {
+      generateTopupPipelinePDF(filteredTopups, {year:selectedYear, division:divisionName});
+    } else if (reportType === 'budget-vs-actual') {
       const pdfData = [...budgetReport]
         .sort((a: any, b: any) => (a.division?.name || '').localeCompare(b.division?.name || ''))
         .map((row: any) => ({
           division: row.division?.name || '',
           category: row.category?.name || '',
+          ...budgetDetails.lines.get(row.id),
           allocated: Number(row.allocated_amount),
           used: Number(row.used_amount),
           remaining: Number(row.allocated_amount) - Number(row.used_amount),
@@ -780,8 +808,7 @@ const Reports = () => {
       generateBudgetReportPDF(pdfData, {
         year: selectedYear,
         division: divisionName,
-        periodFrom: dateFrom,
-        periodTo: dateTo,
+        
       });
     } else if (reportType === 'detail-expense') {
       const pdfData = expenseReport.map((row: any) => ({
@@ -876,11 +903,11 @@ const Reports = () => {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={handleExportExcel} className="gap-2">
+          <Button variant="outline" onClick={handleExportExcel} disabled={isLoadingBudget || ((reportType === "budget-vs-actual" || reportType === "topup-pipeline") && (budgetDetails.isLoading || !!budgetDetails.error)) || (reportType === "detail-expense" && isLoadingExpense)} className="gap-2">
             <Download className="h-4 w-4" />
             Excel
           </Button>
-          <Button variant="outline" onClick={handleExportPDF} className="gap-2">
+          <Button variant="outline" onClick={handleExportPDF} disabled={isLoadingBudget || ((reportType === "budget-vs-actual" || reportType === "topup-pipeline") && (budgetDetails.isLoading || !!budgetDetails.error)) || (reportType === "detail-expense" && isLoadingExpense)} className="gap-2">
             <Download className="h-4 w-4" />
             PDF
           </Button>
@@ -976,7 +1003,7 @@ const Reports = () => {
 
       {/* Report Type Tabs */}
       <Tabs value={reportType} onValueChange={(v) => { setReportType(v as ReportType); setCurrentPage(1); }}>
-        <TabsList className="inline-flex h-10 p-1 bg-muted/50">
+        <TabsList className="flex flex-wrap h-auto justify-start p-1 bg-muted/50">
           <TabsTrigger value="budget-vs-actual" className="gap-2 px-4">
             <BarChart3 className="h-4 w-4" />
             Budget vs Actual
@@ -985,6 +1012,7 @@ const Reports = () => {
             <FileText className="h-4 w-4" />
             Detail Expense
           </TabsTrigger>
+          <TabsTrigger value="topup-pipeline" className="gap-2 px-4">Permohonan Top Up</TabsTrigger>
           <TabsTrigger value="over-budget" className="gap-2 px-4">
             <TrendingUp className="h-4 w-4" />
             Over Budget
@@ -1005,6 +1033,12 @@ const Reports = () => {
 
         {/* Budget vs Actual */}
         <TabsContent value="budget-vs-actual" className="space-y-6 mt-6">
+          <Card><CardHeader><CardTitle>Rincian Pagu dan Pengajuan Berjalan</CardTitle></CardHeader><CardContent>
+            {isLoadingBudget || budgetDetails.isLoading ? <p>Memuat rincian…</p> : budgetDetails.error ? <p role="alert">Gagal memuat laporan: {budgetDetails.error.message}</p> : <>
+              <div className="grid sm:grid-cols-3 gap-3 mb-4">{[['Pagu Berjalan',budgetTotals.allocated],['Dalam Pengajuan / Komitmen CA',budgetTotals.pending],['Top Up Diajukan (belum menambah pagu)',budgetTotals.topupPending]].map(([label,value])=><div key={label} className="rounded-lg bg-muted/50 p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="font-semibold">{formatFullCurrency(Number(value))}</p></div>)}</div>
+              <BudgetBreakdownTable rows={breakdownRows}/>
+            </>}
+          </CardContent></Card>
           {isLoadingBudget ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -1090,8 +1124,21 @@ const Reports = () => {
           )}
         </TabsContent>
 
+        <TabsContent value="topup-pipeline" className="space-y-4 mt-6">
+          <Card><CardHeader><CardTitle>Rekap Permohonan Top Up</CardTitle></CardHeader><CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">Top up Diajukan belum menambah pagu. Nilai mengikuti divisi, tahun dan pos terfilter.</p>
+            <Select value={topupStatus} onValueChange={v=>updateReportFilter('topupStatus',v)}><SelectTrigger className="w-56" aria-label="Status Top Up"><SelectValue/></SelectTrigger><SelectContent>{[['all','Semua Status'],['draft','Draft'],['submitted','Diajukan'],['approved','Disetujui'],['rejected','Ditolak']].map(([v,l])=><SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent></Select>
+            {budgetDetails.isLoading ? <p>Memuat rincian…</p> : budgetDetails.error ? <p role="alert">Gagal memuat laporan: {budgetDetails.error.message}</p> : <>
+            <p className="font-semibold">{filteredTopups.length} permohonan · {formatFullCurrency(filteredTopups.reduce((s,t)=>s+t.amount,0))}</p>
+            {filteredTopups.slice((topupPage-1)*topupSize,topupPage*topupSize).map(t=><div key={t.id} className="border rounded-lg p-4 space-y-2"><div className="flex flex-wrap justify-between gap-2"><span className="font-semibold">{t.topup_number} · {t.division?.name}</span><StatusBadge status={t.status}/></div><p>{t.title}</p><p className="text-sm text-muted-foreground whitespace-pre-wrap">{t.reason}</p><p>{t.itemCount} pos terfilter · {formatFullCurrency(t.amount)}</p><p className="text-xs text-muted-foreground">{format(new Date(t.submitted_at || t.created_at),'dd MMM yyyy', {locale:dateLocale})}</p></div>)}
+            {!filteredTopups.length && <p>Tidak ada permohonan pada filter ini.</p>}
+            <TablePagination currentPage={topupPage} totalItems={filteredTopups.length} pageSize={topupSize} onPageChange={p=>updateReportFilter('topupPage',String(p))} onPageSizeChange={s=>updateReportFilter('topupSize',String(s))}/></>}
+          </CardContent></Card>
+        </TabsContent>
         {/* Detail Expense */}
         <TabsContent value="detail-expense" className="space-y-4 mt-6">
+          <Select value={expenseStatus} onValueChange={v=>{updateReportFilter('expenseStatus',v);setCurrentPage(1);}}><SelectTrigger className="w-60" aria-label="Status Pengeluaran"><SelectValue/></SelectTrigger><SelectContent>{[['all','Semua Status Berjalan'],['submitted','Diajukan / Dalam Review'],['approved','Disetujui'],['paid','Dibayar'],['partially_settled','Sebagian Selesai'],['settled','Selesai']].map(([v,l])=><SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent></Select>
+          <p className="text-xs text-muted-foreground">Tanggal memfilter tanggal pembuatan berkas. Kas Bon multi-pos ditampilkan sekali dengan nilai seluruh berkas, bukan nilai satu pos.</p>
           <Card>
             <CardContent className="pt-6">
               {isLoadingExpense ? (
@@ -1101,7 +1148,7 @@ const Reports = () => {
               ) : (
                 <>
                   <div className="bg-primary/5 rounded-lg p-4 mb-6">
-                    <p className="text-sm text-muted-foreground">Total Expense</p>
+                    <p className="text-sm text-muted-foreground">Total Nilai Berkas Terfilter (bukan seluruhnya realisasi)</p>
                      <p className="text-2xl font-bold text-primary">
                        {formatFullCurrency(expenseReport.reduce((sum: number, r: any) => sum + Number(r.effective_amount ?? r.amount), 0))}
                     </p>
@@ -1143,7 +1190,7 @@ const Reports = () => {
                              <TableCell className="text-right font-medium">
                                {formatFullCurrency(Number(row.effective_amount ?? row.amount))}
                             </TableCell>
-                            <TableCell className="capitalize">{row.status}</TableCell>
+                            <TableCell><StatusBadge status={row.status} /></TableCell>
                             <TableCell className="text-muted-foreground">
                               {format(new Date(row.created_at), 'dd MMM yyyy', { locale: dateLocale })}
                             </TableCell>

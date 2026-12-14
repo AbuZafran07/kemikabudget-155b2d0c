@@ -1,9 +1,10 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { BUDGET_COLUMNS, BUDGET_NOTE, sumBreakdowns, type BudgetBreakdown } from './budget-reporting';
 import { format } from 'date-fns';
 import { id as localeId } from 'date-fns/locale';
 
-interface BudgetReportData {
+interface BudgetReportData extends Partial<BudgetBreakdown> {
   division: string;
   category: string;
   allocated: number;
@@ -87,186 +88,52 @@ const addFooter = (doc: jsPDF) => {
 
 export const generateBudgetReportPDF = (
   data: BudgetReportData[],
-  filters: { year: string; division?: string; periodFrom?: Date; periodTo?: Date }
+  filters: { year: string; division?: string; periodFrom?: Date; periodTo?: Date; periodLabel?: string }
 ): void => {
-  const doc = new jsPDF();
-
-  // Build subtitle with period
-  let periodLabel = `Tahun ${filters.year}`;
-  if (filters.periodFrom && filters.periodTo) {
-    const from = format(filters.periodFrom, 'd MMMM yyyy', { locale: localeId });
-    const to = format(filters.periodTo, 'd MMMM yyyy', { locale: localeId });
-    periodLabel = `Periode ${from} - ${to}`;
+  const doc = new jsPDF({orientation: 'landscape', format: 'a4'});
+  const subtitle = `${filters.periodLabel || `Tahun ${filters.year}`}${filters.division ? ` | ${filters.division}` : ''}`;
+  addHeader(doc, 'LAPORAN RINCIAN ANGGARAN', subtitle);
+  doc.setFontSize(7);
+  doc.text(doc.splitTextToSize(BUDGET_NOTE, doc.internal.pageSize.getWidth()-28), 14, 54);
+  const groups = new Map<string, BudgetReportData[]>();
+  data.forEach(row=>{if(!groups.has(row.division)) groups.set(row.division,[]);groups.get(row.division)!.push(row);});
+  const body: any[] = [];
+  const currencyCells = (row: Partial<BudgetBreakdown>) => BUDGET_COLUMNS.map(([key])=>formatCurrency(Number(row[key] ?? 0)));
+  const totals = (rows: BudgetReportData[]) => sumBreakdowns(rows.map(r=>Object.fromEntries(BUDGET_COLUMNS.map(([k])=>[k,Number(r[k] ?? 0)])) as unknown as BudgetBreakdown));
+  for(const [division, rows] of groups) {
+    body.push([{content:division,colSpan:13,styles:{fontStyle:'bold',fillColor:[230,240,230]}}]);
+    rows.forEach(r=>body.push([r.category,...currencyCells(r)]));
+    body.push([{content:`Subtotal ${division}`,styles:{fontStyle:'bold'}},...currencyCells(totals(rows))]);
   }
-  const subtitle = `${periodLabel}${filters.division ? ` | ${filters.division}` : ''}`;
-  addHeader(doc, 'LAPORAN REALISASI ANGGARAN', subtitle);
-
-  // Group by division (preserve order of first occurrence)
-  const groupMap = new Map<string, BudgetReportData[]>();
-  data.forEach(row => {
-    if (!groupMap.has(row.division)) groupMap.set(row.division, []);
-    groupMap.get(row.division)!.push(row);
-  });
-
-  // Grand totals
-  const totalAllocated = data.reduce((sum, d) => sum + d.allocated, 0);
-  const totalUsed = data.reduce((sum, d) => sum + d.used, 0);
-  const totalRemaining = totalAllocated - totalUsed;
-  const overallUtilization = totalAllocated > 0 ? ((totalUsed / totalAllocated) * 100).toFixed(1) : '0';
-
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(0);
-
-  let y = 55;
-  doc.text(`Total Alokasi: ${formatCurrency(totalAllocated)}`, 14, y);
-  doc.text(`Total Terpakai: ${formatCurrency(totalUsed)}`, 110, y);
-  y += 6;
-  doc.text(`Total Sisa: ${formatCurrency(totalRemaining)}`, 14, y);
-  doc.text(`Tingkat Utilisasi: ${overallUtilization}%`, 110, y);
-
-  // Build table body with grouping & subtotal separators
-  type Row = (string | { content: string; colSpan?: number; styles?: any })[];
-  const body: Row[] = [];
-  const divisionTotals: Array<{ division: string; allocated: number; used: number; remaining: number; util: number }> = [];
-
-  const utilColor = (pct: number): [number, number, number] => {
-    if (pct > 100) return [220, 53, 69];
-    if (pct >= 80) return [217, 119, 6];
-    return [34, 139, 34];
-  };
-
-  Array.from(groupMap.entries()).forEach(([division, rows], idx) => {
-    if (idx > 0) {
-      // Spacer row separator
-      body.push([{ content: '', colSpan: 6, styles: { fillColor: [255, 255, 255], minCellHeight: 2, lineWidth: 0 } }]);
-    }
-    rows.forEach(row => {
-      body.push([
-        row.division,
-        row.category,
-        formatCurrency(row.allocated),
-        formatCurrency(row.used),
-        formatCurrency(row.remaining),
-        row.utilization,
-      ]);
-    });
-    const sumA = rows.reduce((s, r) => s + r.allocated, 0);
-    const sumU = rows.reduce((s, r) => s + r.used, 0);
-    const sumR = sumA - sumU;
-    const util = sumA > 0 ? (sumU / sumA) * 100 : 0;
-    divisionTotals.push({ division, allocated: sumA, used: sumU, remaining: sumR, util });
-    body.push([
-      { content: `Subtotal ${division}`, colSpan: 2, styles: { fontStyle: 'bold', fillColor: [230, 240, 230] } },
-      { content: formatCurrency(sumA), styles: { fontStyle: 'bold', halign: 'right', fillColor: [230, 240, 230] } },
-      { content: formatCurrency(sumU), styles: { fontStyle: 'bold', halign: 'right', fillColor: [230, 240, 230] } },
-      { content: formatCurrency(sumR), styles: { fontStyle: 'bold', halign: 'right', fillColor: [230, 240, 230] } },
-      { content: `${util.toFixed(1)}%`, styles: { fontStyle: 'bold', halign: 'center', fillColor: [230, 240, 230], textColor: utilColor(util) } },
-    ]);
-  });
-
-  // Grand total row
-  body.push([
-    { content: 'GRAND TOTAL', colSpan: 2, styles: { fontStyle: 'bold', fillColor: [34, 139, 34], textColor: 255 } },
-    { content: formatCurrency(totalAllocated), styles: { fontStyle: 'bold', halign: 'right', fillColor: [34, 139, 34], textColor: 255 } },
-    { content: formatCurrency(totalUsed), styles: { fontStyle: 'bold', halign: 'right', fillColor: [34, 139, 34], textColor: 255 } },
-    { content: formatCurrency(totalRemaining), styles: { fontStyle: 'bold', halign: 'right', fillColor: [34, 139, 34], textColor: 255 } },
-    { content: `${overallUtilization}%`, styles: { fontStyle: 'bold', halign: 'center', fillColor: [34, 139, 34], textColor: 255 } },
-  ]);
-
-  autoTable(doc, {
-    startY: y + 10,
-    head: [['Divisi', 'Kategori', 'Alokasi', 'Terpakai', 'Sisa', 'Utilisasi']],
-    body: body as any,
-    theme: 'grid',
-    headStyles: { fillColor: [34, 139, 34], textColor: 255, fontStyle: 'bold', fontSize: 9 },
-    bodyStyles: { fontSize: 8 },
-    columnStyles: {
-      0: { cellWidth: 35 },
-      1: { cellWidth: 35 },
-      2: { cellWidth: 30, halign: 'right' },
-      3: { cellWidth: 30, halign: 'right' },
-      4: { cellWidth: 30, halign: 'right' },
-      5: { cellWidth: 20, halign: 'center' },
-    },
-  });
-
-  // === Page 2: Division Summary ===
-  if (divisionTotals.length > 1) {
-    doc.addPage();
-    addHeader(doc, 'RINGKASAN TOTAL PER DIVISI', subtitle);
-
-    const sorted = [...divisionTotals].sort((a, b) => b.used - a.used);
-    autoTable(doc, {
-      startY: 55,
-      head: [['#', 'Divisi', 'Alokasi', 'Terpakai', 'Sisa', 'Utilisasi', 'Status']],
-      body: sorted.map((d, i) => [
-        (i + 1).toString(),
-        d.division,
-        formatCurrency(d.allocated),
-        formatCurrency(d.used),
-        formatCurrency(d.remaining),
-        `${d.util.toFixed(1)}%`,
-        d.util > 100 ? 'OVER BUDGET' : d.util >= 80 ? 'Mendekati Limit' : 'Sehat',
-      ]),
-      theme: 'grid',
-      headStyles: { fillColor: [34, 139, 34], textColor: 255, fontStyle: 'bold', fontSize: 9 },
-      bodyStyles: { fontSize: 9 },
-      columnStyles: {
-        0: { cellWidth: 12, halign: 'center' },
-        1: { cellWidth: 40 },
-        2: { cellWidth: 32, halign: 'right' },
-        3: { cellWidth: 32, halign: 'right' },
-        4: { cellWidth: 32, halign: 'right' },
-        5: { cellWidth: 20, halign: 'center' },
-        6: { cellWidth: 30, halign: 'center' },
-      },
-      didParseCell: (hookData) => {
-        if (hookData.section === 'body' && hookData.column.index === 6) {
-          const row = sorted[hookData.row.index];
-          hookData.cell.styles.textColor = utilColor(row.util);
-          hookData.cell.styles.fontStyle = 'bold';
-        }
-      },
-      foot: [[
-        { content: 'GRAND TOTAL', colSpan: 2, styles: { fontStyle: 'bold', halign: 'left' } },
-        { content: formatCurrency(totalAllocated), styles: { halign: 'right', fontStyle: 'bold' } },
-        { content: formatCurrency(totalUsed), styles: { halign: 'right', fontStyle: 'bold' } },
-        { content: formatCurrency(totalRemaining), styles: { halign: 'right', fontStyle: 'bold' } },
-        { content: `${overallUtilization}%`, styles: { halign: 'center', fontStyle: 'bold' } },
-        { content: '', styles: {} },
-      ]],
-      footStyles: { fillColor: [34, 139, 34], textColor: 255 },
-    });
-
-    // Insight summary
-    const finalY = (doc as any).lastAutoTable.finalY + 10;
-    doc.setFontSize(11);
-    doc.setFont('helvetica', 'bold');
-    doc.text('Insight & Catatan', 14, finalY);
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'normal');
-    const overCount = sorted.filter(d => d.util > 100).length;
-    const warnCount = sorted.filter(d => d.util >= 80 && d.util <= 100).length;
-    const healthyCount = sorted.filter(d => d.util < 80).length;
-    const topSpender = sorted[0];
-    let iy = finalY + 6;
-    doc.text(`• Divisi dengan pemakaian tertinggi: ${topSpender.division} (${formatCurrency(topSpender.used)} / ${topSpender.util.toFixed(1)}%)`, 14, iy);
-    iy += 5;
-    doc.text(`• Divisi sehat (<80%): ${healthyCount}  |  Mendekati limit (80-100%): ${warnCount}  |  Over budget (>100%): ${overCount}`, 14, iy);
-    iy += 5;
-    doc.text(`• Total realisasi keseluruhan: ${formatCurrency(totalUsed)} dari alokasi ${formatCurrency(totalAllocated)} (${overallUtilization}%).`, 14, iy);
+  body.push(['TOTAL KESELURUHAN',...currencyCells(totals(data))]);
+  autoTable(doc, {startY:76, head:[['Pos Anggaran',...BUDGET_COLUMNS.map(([,label])=>label)]],body,theme:'grid',
+    styles:{fontSize:6.2,cellPadding:1.4,overflow:'linebreak'},headStyles:{fillColor:[41,98,65]},
+    margin:{left:14,right:14,bottom:20},columnStyles:{0:{cellWidth:32}},
+    didParseCell:h=>{if(h.column.index>0) h.cell.styles.halign='right';}});
+  if(groups.size>1) {
+    doc.addPage(); addHeader(doc,'RINGKASAN TOTAL PER DIVISI',subtitle);
+    autoTable(doc,{startY:55,head:[['Divisi',...BUDGET_COLUMNS.map(([,label])=>label)]],
+      body:[...[...groups].map(([div,rows])=>[div,...currencyCells(totals(rows))]),['TOTAL KESELURUHAN',...currencyCells(totals(data))]],
+      theme:'grid',styles:{fontSize:6.2,cellPadding:1.4},headStyles:{fillColor:[41,98,65]},margin:{left:14,right:14,bottom:20},columnStyles:{0:{cellWidth:32}}});
   }
-
   addFooter(doc);
-  doc.save(`Laporan_Anggaran_${filters.year}_${format(new Date(), 'yyyyMMdd_HHmmss')}.pdf`);
+  doc.save(`Laporan_Anggaran_${filters.year}_${format(new Date(),'yyyyMMdd_HHmmss')}.pdf`);
+};
+
+export const generateTopupPipelinePDF = (data: any[], filters: {year:string;division?:string}):void => {
+  const doc = new jsPDF({orientation:'landscape',format:'a4'});
+  addHeader(doc,'REKAP PERMOHONAN TOP UP',`Tahun ${filters.year}${filters.division ? ` | ${filters.division}` : ''}`);
+  doc.setFontSize(9); doc.text('Nilai mengikuti pos terfilter. Permohonan Diajukan belum menambah pagu aktif.',14,55);
+  autoTable(doc,{startY:62,head:[['Nomor','Divisi','Perihal','Alasan','Pos','Nominal','Status','Tanggal']],body:data.map(t=>[t.topup_number,t.division?.name || '-',t.title,t.reason,t.itemCount,formatCurrency(t.amount),t.status,format(new Date(t.submitted_at || t.created_at),'dd/MM/yyyy')]),
+    styles:{fontSize:8,overflow:'linebreak'},headStyles:{fillColor:[41,98,65]},margin:{bottom:20}});
+  addFooter(doc);doc.save(`Permohonan_Top_Up_${filters.year}.pdf`);
 };
 
 export const generateExpenseReportPDF = (
   data: ExpenseReportData[],
   filters: { dateFrom?: string; dateTo?: string; division?: string; category?: string }
 ): void => {
-  const doc = new jsPDF();
+  const doc = new jsPDF({orientation:'landscape',format:'a4'});
   
   let subtitle = '';
   if (filters.dateFrom && filters.dateTo) {
@@ -287,19 +154,20 @@ export const generateExpenseReportPDF = (
   
   let y = 55;
   doc.text(`Total Transaksi: ${data.length}`, 14, y);
-  doc.text(`Total Nilai: ${formatCurrency(totalAmount)}`, 100, y);
+  doc.text(`Total Nilai Berkas (termasuk pengajuan): ${formatCurrency(totalAmount)}`, 100, y);
   
   // Table
   autoTable(doc, {
     startY: y + 10,
-    head: [['No. Request', 'Divisi', 'Kategori', 'Deskripsi', 'Jumlah', 'Status', 'Tanggal']],
+    head: [['No. Request', 'Divisi', 'Kategori', 'Deskripsi', 'Jumlah', 'Status', 'Pemohon', 'Tanggal']],
     body: data.map(row => [
       row.request_number,
       row.division,
       row.category,
-      row.description.length > 30 ? row.description.substring(0, 30) + '...' : row.description,
+      row.description,
       formatCurrency(row.amount),
       row.status,
+      row.requester,
       row.date,
     ]),
     theme: 'grid',
@@ -316,10 +184,11 @@ export const generateExpenseReportPDF = (
       0: { cellWidth: 28 },
       1: { cellWidth: 22 },
       2: { cellWidth: 22 },
-      3: { cellWidth: 40 },
+      3: { cellWidth: 60 },
       4: { cellWidth: 25, halign: 'right' },
       5: { cellWidth: 18, halign: 'center' },
-      6: { cellWidth: 22 },
+      6: { cellWidth: 35 },
+      7: { cellWidth: 22 },
     },
     alternateRowStyles: {
       fillColor: [245, 245, 245],
