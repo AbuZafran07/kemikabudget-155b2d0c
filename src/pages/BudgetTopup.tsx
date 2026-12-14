@@ -1,10 +1,13 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { Plus, Trash2, Pencil, Check, X, Eye, TrendingUp } from "lucide-react";
+import { Plus, Trash2, Pencil, Check, X, Eye, TrendingUp, Printer, Upload, FileText, Send, FileCheck2, AlertTriangle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { useBudgetTopup, type TopupRow, type TopupStatus } from "@/hooks/useBudgetTopup";
+import { useBudgetTopup, openTopupDocument, TOPUP_DOC_ACCEPT, type TopupRow, type TopupStatus, type TopupDocType, type TopupDocument } from "@/hooks/useBudgetTopup";
+import { openTopupLetter } from "@/lib/generateTopupLetter";
+import { useToast } from "@/hooks/use-toast";
+import logoKemika from "@/assets/logo-kemika.png";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,12 +28,28 @@ const STATUS: Record<TopupStatus, { label: string; variant: "secondary" | "outli
 };
 type Line = { division_budget_id: string; amount: string; notes: string };
 const emptyLine = (): Line => ({ division_budget_id: "", amount: "", notes: "" });
+type FcLine = { month_start: string; amount: string; notes: string };
+const monthLabel = (m: string) => new Date(m + "T00:00:00").toLocaleDateString("id-ID", { month: "long", year: "numeric" });
+const monthsBetween = (start?: string, end?: string) => {
+  if (!start || !end) return [] as string[];
+  const out: string[] = []; const s = new Date(start + "T00:00:00"); const e = new Date(end + "T00:00:00");
+  for (let d = new Date(s.getFullYear(), s.getMonth(), 1); d <= e && out.length < 36; d = new Date(d.getFullYear(), d.getMonth() + 1, 1))
+    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`);
+  return out;
+};
+const toDataUrl = async (src: string) => {
+  try { const b = await (await fetch(src)).blob();
+    return await new Promise<string>((res) => { const r = new FileReader(); r.onloadend = () => res(String(r.result)); r.readAsDataURL(b); });
+  } catch { return undefined; }
+};
+const fileSize = (n?: number | null) => !n ? "" : n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`;
 
 export default function BudgetTopup() {
   const { user, profile, role } = useAuth();
   const isSuperAdmin = role === "super_admin";
   const canCreate = isSuperAdmin || role === "admin";
-  const { list, save, remove, approve, reject } = useBudgetTopup();
+  const { list, save, remove, approve, reject, submitDraft, uploadDoc, deleteDoc } = useBudgetTopup();
+  const { toast } = useToast();
   const [params, setParams] = useSearchParams();
   const search = params.get("q") ?? "";
   const status = params.get("status") ?? "all";
@@ -43,7 +62,7 @@ export default function BudgetTopup() {
 
   const { data: period } = useQuery({
     queryKey: ["budget_periods", "active"],
-    queryFn: async () => (await supabase.from("budget_periods").select("id,name,year").eq("is_active", true).maybeSingle()).data,
+    queryFn: async () => (await supabase.from("budget_periods").select("id,name,year,start_date,end_date").eq("is_active", true).maybeSingle()).data,
   });
   const { data: divisions = [] } = useQuery({
     queryKey: ["divisions", "active"], enabled: isSuperAdmin,
@@ -57,7 +76,15 @@ export default function BudgetTopup() {
   const [reason, setReason] = useState("");
   const [ref, setRef] = useState("");
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
-  const [detail, setDetail] = useState<TopupRow | null>(null);
+  const [fc, setFc] = useState<FcLine[]>([]);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const detail = useMemo(() => (list.data ?? []).find((r) => r.id === detailId) ?? null, [list.data, detailId]);
+  const setDetail = (r: TopupRow | null) => setDetailId(r?.id ?? null);
+  const [printing, setPrinting] = useState(false);
+  const [confirmSubmit, setConfirmSubmit] = useState<TopupRow | null>(null);
+  const [delDoc, setDelDoc] = useState<TopupDocument | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploadType, setUploadType] = useState<TopupDocType>("signed_letter");
   const [rejecting, setRejecting] = useState<TopupRow | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [approving, setApproving] = useState<TopupRow | null>(null);
@@ -93,6 +120,8 @@ export default function BudgetTopup() {
     setDivisionId(r?.division_id ?? (isSuperAdmin ? "" : profile?.division_id ?? ""));
     setTitle(r?.title ?? ""); setReason(r?.reason ?? ""); setRef(r?.reference_number ?? "");
     setLines(r?.budget_topup_items?.length ? r.budget_topup_items.map((i) => ({ division_budget_id: i.division_budget_id, amount: String(i.amount), notes: i.notes ?? "" })) : [emptyLine()]);
+    setFc((r?.budget_topup_forecasts ?? []).slice().sort((a, b) => a.month_start.localeCompare(b.month_start))
+      .map((f) => ({ month_start: f.month_start, amount: String(f.amount), notes: f.notes ?? "" })));
     setOpen(true);
   };
 
@@ -101,15 +130,61 @@ export default function BudgetTopup() {
   const ids = filled.map((l) => l.division_budget_id);
   const linesValid = filled.length > 0 && filled.every((l) => l.division_budget_id && Number(l.amount) > 0) && new Set(ids).size === ids.length;
   const headerValid = !!formDivision && !!period?.id && title.trim().length > 0 && reason.trim().length >= 10;
+  const formPeriod = editing?.budget_periods ?? period;
+  const thisMonth = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; })();
+  const monthOptions = monthsBetween(formPeriod?.start_date, formPeriod?.end_date);
+  const fcFilled = fc.filter((f) => f.month_start && f.amount !== "");
+  const fcMonths = fcFilled.map((f) => f.month_start);
+  const fcValid = fc.every((f) => (!f.month_start && !f.amount && !f.notes) || (f.month_start && Number(f.amount) >= 0 && f.amount !== "")) && new Set(fcMonths).size === fcMonths.length;
+  const fcTotal = fcFilled.reduce((s, f) => s + (Number(f.amount) || 0), 0);
+  const addFcMonth = () => {
+    const used = new Set(fc.map((f) => f.month_start));
+    const next = monthOptions.find((m) => m >= thisMonth && !used.has(m)) ?? monthOptions.find((m) => !used.has(m)) ?? "";
+    setFc((x) => [...x, { month_start: next, amount: "", notes: "" }]);
+  };
+  const editingLetter = editing?.budget_topup_documents?.find((d) => d.doc_type === "signed_letter");
 
   const submit = async (doSubmit: boolean) => {
-    await save.mutateAsync({
+    const r = await save.mutateAsync({
       id: editing?.id, division_id: formDivision, period_id: editing?.period_id ?? period!.id,
       title, reason, reference_number: ref, submit: doSubmit,
       items: filled.filter((l) => l.division_budget_id && Number(l.amount) > 0).map((l) => ({ division_budget_id: l.division_budget_id, amount: Number(l.amount), notes: l.notes.trim() || undefined })),
+      forecasts: fcFilled.map((f) => ({ month_start: f.month_start, amount: Number(f.amount), notes: f.notes.trim() || undefined })),
     });
     setOpen(false);
+    if (!r.submitted) setDetailId(r.id);
   };
+
+  const { data: requesterName } = useQuery({
+    queryKey: ["profiles", "name", detail?.requester_id], enabled: !!detail?.requester_id,
+    queryFn: async () => (await supabase.from("profiles").select("full_name").eq("id", detail!.requester_id).maybeSingle()).data?.full_name ?? "",
+  });
+  const printLetter = async (r: TopupRow) => {
+    setPrinting(true);
+    try {
+      const { data: div } = await supabase.from("divisions").select("name,code").eq("id", r.division_id).maybeSingle();
+      const ok = openTopupLetter({
+        topup_number: r.topup_number, created_at: r.created_at, title: r.title, reason: r.reason, reference_number: r.reference_number,
+        division_name: div?.name ?? r.divisions?.name ?? "", division_code: div?.code ?? r.divisions?.code ?? "",
+        period_name: r.budget_periods?.name ?? "", requester_name: requesterName ?? "",
+        items: (r.budget_topup_items ?? []).map((i) => ({
+          category: i.division_budgets?.cost_categories?.name ?? "-",
+          allocated: Number(r.status === "draft" ? i.division_budgets?.allocated_amount : i.allocated_before ?? i.division_budgets?.allocated_amount) || 0,
+          used: Number(r.status === "draft" ? i.division_budgets?.used_amount : i.used_before ?? i.division_budgets?.used_amount) || 0,
+          pending: r.status === "draft" ? pendingOf(i.division_budget_id) : 0,
+          amount: Number(i.amount), notes: i.notes,
+        })),
+        forecasts: (r.budget_topup_forecasts ?? []).slice().sort((a, b) => a.month_start.localeCompare(b.month_start)),
+        forecast_files: (r.budget_topup_documents ?? []).filter((d) => d.doc_type === "forecast").map((d) => d.file_name),
+      }, await toDataUrl(logoKemika));
+      if (!ok) toast({ title: "Pop-up diblokir", description: "Izinkan pop-up untuk aplikasi ini lalu coba lagi.", variant: "destructive" });
+    } finally { setPrinting(false); }
+  };
+  const viewDoc = async (d: TopupDocument) => {
+    try { await openTopupDocument(d.file_path); }
+    catch (e) { toast({ title: "Gagal membuka file", description: e instanceof Error ? e.message : undefined, variant: "destructive" }); }
+  };
+  const pickFile = (t: TopupDocType) => { setUploadType(t); if (fileRef.current) { fileRef.current.accept = TOPUP_DOC_ACCEPT[t]; fileRef.current.value = ""; fileRef.current.click(); } };
 
   const rows = useMemo(() => (list.data ?? []).filter((r) =>
     (status === "all" || r.status === status) &&
@@ -244,17 +319,46 @@ export default function BudgetTopup() {
               {new Set(ids).size !== ids.length && <p className="text-xs text-destructive">Pos yang sama dipilih lebih dari sekali.</p>}
               <p className="text-right font-semibold">Total Top Up: {rp(total)}</p>
             </div>
+
+            <div className="space-y-2 rounded-md border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div><Label>Lampiran Forecast Penggunaan Dana (opsional)</Label>
+                  <p className="text-xs text-muted-foreground">Rencana pemakaian dana top up per bulan. Ikut tercetak sebagai lampiran surat. File forecast (Excel/PDF) bisa diunggah setelah draft disimpan.</p></div>
+                <Button type="button" variant="outline" size="sm" className="gap-1" disabled={monthOptions.length === 0 || fc.length >= monthOptions.length} onClick={addFcMonth}><Plus className="h-4 w-4" /> Tambah Bulan</Button>
+              </div>
+              {fc.map((f, i) => (
+                <div key={i} className="grid gap-2 sm:grid-cols-[170px_170px_1fr_auto]">
+                  <Select value={f.month_start} onValueChange={(v) => setFc((x) => x.map((y, j) => j === i ? { ...y, month_start: v } : y))}>
+                    <SelectTrigger><SelectValue placeholder="Bulan" /></SelectTrigger>
+                    <SelectContent>{monthOptions.map((m) => <SelectItem key={m} value={m}>{monthLabel(m)}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <Input type="number" min={0} placeholder="Rencana (Rp)" value={f.amount} onChange={(e) => setFc((x) => x.map((y, j) => j === i ? { ...y, amount: e.target.value } : y))} />
+                  <Input placeholder="Keterangan kegiatan" value={f.notes} onChange={(e) => setFc((x) => x.map((y, j) => j === i ? { ...y, notes: e.target.value } : y))} />
+                  <Button size="icon" variant="ghost" onClick={() => setFc((x) => x.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
+                </div>
+              ))}
+              {new Set(fcMonths).size !== fcMonths.length && <p className="text-xs text-destructive">Bulan yang sama dipilih lebih dari sekali.</p>}
+              {fc.length > 0 && <p className="text-right text-sm">Total forecast: <b>{rp(fcTotal)}</b>
+                {fcTotal !== total && total > 0 && <span className="text-xs text-muted-foreground"> (berbeda dengan total top up {rp(total)})</span>}</p>}
+            </div>
+
+            {editingLetter ? (
+              <p className="flex items-start gap-2 rounded-md bg-warning/10 p-2 text-xs"><AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
+                Draft ini sudah punya surat bertanda tangan. Jika perihal, alasan, pos, nominal, atau forecast diubah, surat harus dicetak ulang, ditandatangani, dan diunggah ulang sebelum bisa diajukan.</p>
+            ) : (
+              <p className="rounded-md bg-muted p-2 text-xs text-muted-foreground">Alur: <b>Simpan Draft</b> → <b>Cetak Surat A4</b> → tanda tangan Pemohon, HRGA Manager, FAT Manager &amp; Direktur Utama → <b>Unggah surat bertanda tangan</b> → <b>Ajukan</b>.</p>
+            )}
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" disabled={save.isPending || !headerValid} onClick={() => submit(false)}>Simpan Draft</Button>
-            <Button disabled={save.isPending || !headerValid || !linesValid} onClick={() => submit(true)}>Simpan & Ajukan</Button>
+            <Button variant="outline" disabled={save.isPending || !headerValid || !fcValid} onClick={() => submit(false)}>Simpan Draft</Button>
+            {editingLetter && <Button disabled={save.isPending || !headerValid || !linesValid || !fcValid} onClick={() => submit(true)}>Simpan & Ajukan</Button>}
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Detail */}
       <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           {detail && <>
             <DialogHeader><DialogTitle>{detail.topup_number}</DialogTitle>
               <DialogDescription>{detail.divisions?.code} · {new Date(detail.created_at).toLocaleString("id-ID")}</DialogDescription></DialogHeader>
@@ -275,7 +379,73 @@ export default function BudgetTopup() {
               <p className="text-right font-semibold">Total: {rp(detail.total_amount)}</p>
               {detail.approval_note && <p><b>Catatan persetujuan:</b> {detail.approval_note}</p>}
               {detail.rejection_reason && <p className="text-destructive"><b>Alasan ditolak:</b> {detail.rejection_reason}</p>}
+
+              {(detail.budget_topup_forecasts?.length ?? 0) > 0 && <>
+                <p className="pt-2 font-semibold">Lampiran Forecast Penggunaan Dana</p>
+                <Table><TableHeader><TableRow><TableHead>Bulan</TableHead><TableHead className="text-right">Rencana</TableHead><TableHead>Keterangan</TableHead></TableRow></TableHeader>
+                  <TableBody>{detail.budget_topup_forecasts!.slice().sort((a, b) => a.month_start.localeCompare(b.month_start)).map((f) => (
+                    <TableRow key={f.id}><TableCell>{monthLabel(f.month_start)}</TableCell><TableCell className="text-right">{rp(f.amount)}</TableCell><TableCell>{f.notes}</TableCell></TableRow>))}
+                    <TableRow><TableCell className="font-semibold">Total</TableCell><TableCell className="text-right font-semibold">{rp(detail.budget_topup_forecasts!.reduce((s, f) => s + Number(f.amount), 0))}</TableCell><TableCell /></TableRow>
+                  </TableBody></Table>
+              </>}
+
+              {(() => {
+                const canEditDocs = detail.status === "draft" && (detail.requester_id === user?.id || isSuperAdmin);
+                const letter = detail.budget_topup_documents?.find((d) => d.doc_type === "signed_letter") ?? null;
+                const fcFiles = detail.budget_topup_documents?.filter((d) => d.doc_type === "forecast") ?? [];
+                const busy = uploadDoc.isPending || deleteDoc.isPending;
+                return (
+                  <div className="space-y-3 rounded-md border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-semibold">Dokumen Permohonan</p>
+                      <Button size="sm" variant="outline" className="gap-1" disabled={printing} onClick={() => printLetter(detail)}><Printer className="h-4 w-4" /> Cetak Surat A4</Button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-muted/50 p-2">
+                      <div className="flex items-center gap-2">
+                        {letter ? <FileCheck2 className="h-4 w-4 text-success" /> : <AlertTriangle className="h-4 w-4 text-warning" />}
+                        <div>
+                          <p className="font-medium">Surat bertanda tangan {letter ? "" : <span className="text-xs font-normal text-destructive">(wajib sebelum diajukan)</span>}</p>
+                          {letter ? <button type="button" className="text-xs text-primary underline" onClick={() => viewDoc(letter)}>{letter.file_name}</button>
+                            : <p className="text-xs text-muted-foreground">Belum diunggah. PDF atau foto/scan, maks. 10 MB.</p>}
+                        </div>
+                      </div>
+                      {canEditDocs && <div className="flex gap-1">
+                        <Button size="sm" variant={letter ? "outline" : "default"} className="gap-1" disabled={busy} onClick={() => pickFile("signed_letter")}><Upload className="h-4 w-4" /> {letter ? "Ganti" : "Unggah"}</Button>
+                        {letter && <Button size="icon" variant="ghost" disabled={busy} onClick={() => setDelDoc(letter)}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
+                      </div>}
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-medium">File forecast pendukung</p>
+                        {canEditDocs && <Button size="sm" variant="outline" className="gap-1" disabled={busy} onClick={() => pickFile("forecast")}><Upload className="h-4 w-4" /> Unggah File</Button>}
+                      </div>
+                      {fcFiles.length === 0 ? <p className="text-xs text-muted-foreground">Tidak ada file. (Excel, CSV, PDF, atau gambar, maks. 10 MB)</p>
+                        : fcFiles.map((d) => (
+                          <div key={d.id} className="flex items-center justify-between gap-2 text-xs">
+                            <button type="button" className="flex items-center gap-1 text-primary underline" onClick={() => viewDoc(d)}><FileText className="h-3.5 w-3.5" /> {d.file_name}</button>
+                            <span className="flex items-center gap-1 text-muted-foreground">{fileSize(d.file_size)}
+                              {canEditDocs && <Button size="icon" variant="ghost" className="h-6 w-6" disabled={busy} onClick={() => setDelDoc(d)}><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>}</span>
+                          </div>))}
+                    </div>
+
+                    {canEditDocs && (
+                      <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-2">
+                        {!letter && <p className="mr-auto text-xs text-muted-foreground">Cetak surat, minta tanda tangan, lalu unggah agar bisa diajukan.</p>}
+                        <Button size="sm" variant="outline" className="gap-1" onClick={() => { setDetailId(null); openForm(detail); }}><Pencil className="h-4 w-4" /> Edit</Button>
+                        <Button size="sm" className="gap-1" disabled={!letter || submitDraft.isPending} onClick={() => setConfirmSubmit(detail)}><Send className="h-4 w-4" /> Ajukan</Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
+            <input ref={fileRef} type="file" className="hidden" onChange={async (e) => {
+              const file = e.target.files?.[0]; if (!file || !detail) return;
+              const letter = detail.budget_topup_documents?.find((d) => d.doc_type === "signed_letter") ?? null;
+              await uploadDoc.mutateAsync({ topupId: detail.id, type: uploadType, file, replace: uploadType === "signed_letter" ? letter : null }).catch(() => undefined);
+            }} />
           </>}
         </DialogContent>
       </Dialog>
@@ -292,6 +462,20 @@ export default function BudgetTopup() {
         <DialogContent><DialogHeader><DialogTitle>Tolak {rejecting?.topup_number}?</DialogTitle></DialogHeader>
           <Textarea placeholder="Alasan penolakan (wajib, min. 5 karakter)" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
           <DialogFooter><Button variant="destructive" disabled={reject.isPending || rejectReason.trim().length < 5} onClick={async () => { await reject.mutateAsync({ id: rejecting!.id, reason: rejectReason }); setRejecting(null); }}>Tolak</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!confirmSubmit} onOpenChange={(o) => !o && setConfirmSubmit(null)}>
+        <DialogContent><DialogHeader><DialogTitle>Ajukan {confirmSubmit?.topup_number}?</DialogTitle>
+          <DialogDescription>Permohonan top up {rp(confirmSubmit?.total_amount ?? 0)} beserta surat bertanda tangan akan dikirim ke Super Admin. Setelah diajukan, isi dan dokumen tidak bisa diubah.</DialogDescription></DialogHeader>
+          <DialogFooter><Button disabled={submitDraft.isPending} onClick={async () => { await submitDraft.mutateAsync(confirmSubmit!.id).catch(() => undefined); setConfirmSubmit(null); }}>Ajukan</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!delDoc} onOpenChange={(o) => !o && setDelDoc(null)}>
+        <DialogContent><DialogHeader><DialogTitle>Hapus dokumen?</DialogTitle>
+          <DialogDescription>{delDoc?.file_name}</DialogDescription></DialogHeader>
+          <DialogFooter><Button variant="destructive" disabled={deleteDoc.isPending} onClick={async () => { await deleteDoc.mutateAsync(delDoc!).catch(() => undefined); setDelDoc(null); }}>Hapus</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
